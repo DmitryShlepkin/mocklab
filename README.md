@@ -222,6 +222,29 @@ Add `status-{status-code}` to filename to define HTTP Status code:
 
 - Status: Must be valid HTTP status (100-599) - invalid values default to 200.
 
+#### Response headers
+
+Add a sibling `.headers.json` file to override the response headers of a mock.
+Its top-level JSON keys are HTTP header names, and values are their header values:
+
+```text
+auth-method-post-status-201.json
+auth-method-post-status-201.headers.json
+```
+
+```json
+{
+  "Content-Type": "application/vnd.example+json",
+  "X-Request-Source": "mocklab"
+}
+```
+
+The sidecar overrides default headers, including `Content-Type`. Header filenames
+may omit the mock's explicit method, status, and sequence, and multiple matching
+sidecars are merged from least to most specific. A sidecar cannot specify a method,
+status, or sequence that the mock filename does not explicitly specify; for example,
+`auth-method-post-status-201.headers.json` does not match `auth-method-post.json`.
+
 #### Response delay
 
 Add `delay-{delay-ms}` to filename, to define response delay:

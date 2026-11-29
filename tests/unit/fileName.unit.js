@@ -73,17 +73,6 @@ describe('fileName', () => {
     });
   });
 
-  test('Pass name `profile-status-500-method-post-delay-1000.headers.json`', () => {
-    assert.deepEqual(fileName('profile-status-500-method-post-delay-1000.headers.json'), {
-      name: 'profile',
-      status: 500,
-      method: 'POST',
-      ext: 'json',
-      delay: 1000,
-      headers: true
-    });
-  });
-
   test('Pass name `profile-status-500-method-post-delay-1000-sequence-1.payload-1.json`', () => {
     assert.deepEqual(fileName('profile-status-500-method-post-delay-1000-sequence-1.payload-1.json'), {
       name: 'profile',

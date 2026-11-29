@@ -1,4 +1,4 @@
-function fileName(name) {
+function fileName(name, options = {}) {
     if (typeof name !== 'string' || name.length === 0) {
         return {};
     }
@@ -10,9 +10,7 @@ function fileName(name) {
 
     if (dotParts.length > 1) {
         const trailing = dotParts.pop();
-        if (trailing === 'headers') {
-            result.headers = true;
-        } else if (/^payload-\d+$/.test(trailing)) {
+        if (/^payload-\d+$/.test(trailing)) {
             result.payloadContent = parseInt(trailing.slice(trailing.lastIndexOf('-') + 1), 10);
             dotPayload = true;
         } else {
@@ -61,7 +59,7 @@ function fileName(name) {
     const nameParts = settings.filter((_, index) => !consumed.has(index));
     result.name = nameParts.join('-');
 
-    if (!recognized) {
+    if (!recognized && options.defaultMethodAndStatus !== false) {
         result.status = 200;
         result.method = 'GET';
     }
@@ -72,7 +70,6 @@ function fileName(name) {
     if (Object.prototype.hasOwnProperty.call(result, 'ext')) ordered.ext = result.ext;
     if (Object.prototype.hasOwnProperty.call(result, 'delay')) ordered.delay = result.delay;
     if (Object.prototype.hasOwnProperty.call(result, 'sequence')) ordered.sequence = result.sequence;
-    if (Object.prototype.hasOwnProperty.call(result, 'headers')) ordered.headers = result.headers;
     if (Object.prototype.hasOwnProperty.call(result, 'payload')) ordered.payload = result.payload;
     if (Object.prototype.hasOwnProperty.call(result, 'payloadContent')) ordered.payloadContent = result.payloadContent;
     if (Object.prototype.hasOwnProperty.call(result, 'body')) ordered.body = result.body;

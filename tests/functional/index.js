@@ -244,3 +244,53 @@ describe('Filename Params', () => {
     );
   });
 });
+
+describe('Headers', () => {
+  test('Call GET /case19/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .get('/case19/test')
+      .expect(200)
+      .expect('Content-Type', /text\/plain/)
+      .expect('Test', '1');
+  });
+
+  test('Call POST /case20/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .post('/case20/test')
+      .expect(200)
+      .expect('Content-Type', /application\/json/)
+      .expect('Test', '1');
+  });
+
+  test('Call POST /case21/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .post('/case21/test')
+      .expect(200)
+      .expect('Content-Type', /application\/json/)
+      .expect('Test', '1');
+  });
+
+  test('Call POST /case22/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .post('/case22/test')
+      .expect(500)
+      .expect('Content-Type', /application\/json/)
+      .expect('Test', '1');
+  });
+
+  test('Call POST /case23/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .post('/case23/test')
+      .expect(500)
+      .expect('Content-Type', /application\/json/)
+      .expect('Test', '1');
+  });
+
+  test('Call POST /case24/test server should respond with header Test equal 1', async () => {
+    const response = await request(app)
+      .post('/case24/test')
+      .expect(500)
+      .expect('Content-Type', /application\/json/)
+      .expect('Test', '1');
+  });
+});

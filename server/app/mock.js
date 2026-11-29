@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { fileName } = require('./fileName');
+const { isHeadersFile } = require('./headers');
 
 class MockStore {
   constructor({ mockDir, overlayBaseDir }) {
@@ -43,11 +44,12 @@ class MockStore {
 
   parseFiles(files, extension) {
     const expectedExtension = (extension || 'json').toLowerCase();
-    return files.filter(file => !file.startsWith('_')).map(file => ({
+    return files.filter(file => !file.startsWith('_') && !isHeadersFile(file)).map(file => ({
       file,
       metadata: fileName(file)
     })).filter(entry =>
-      entry.metadata.ext && entry.metadata.ext.toLowerCase() === expectedExtension
+      entry.metadata.ext
+      && entry.metadata.ext.toLowerCase() === expectedExtension
     );
   }
 
@@ -150,7 +152,7 @@ class MockStore {
     if (!fs.existsSync(baseDir)) return null;
 
     const candidates = fs.readdirSync(baseDir).reduce((acc, file) => {
-      if (file.startsWith('_')) return acc;
+      if (file.startsWith('_') || isHeadersFile(file)) return acc;
       const parsed = fileName(file);
       if (parsed.name !== baseName || parsed.ext !== ext) return acc;
       if ((parsed.method || 'GET') === method) {

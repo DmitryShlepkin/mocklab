@@ -6,6 +6,7 @@ const http = require('http');
 const https = require('https');
 const path = require('path');
 const { loadConfig, parseCliArgs, getHttpsOptions } = require('./app/config');
+const { getResponseHeaders } = require('./app/headers');
 const MockStore = require('./app/mock');
 const { fileName } = require('./app/fileName');
 const { parseUrl } = require('./app/urlParser');
@@ -107,7 +108,8 @@ class MocklabServer {
     } catch (err) {
       body = null;
     }
-    return { headers: { 'content-type': mimeType }, body };
+    const headers = getResponseHeaders(filePath, mimeType);
+    return { headers, body };
   }
 
   logRequest(uri, method, filePath, error, status, body, query, headers, responseHeaders, responseBody) {
@@ -167,19 +169,27 @@ class MocklabServer {
     }
 
     const metadata = this.parseFileMetadata(filePath);
-    const response = this.prepareResponseData(filePath, mimeType, parsed.extension);
+    let response;
+    try {
+      response = this.prepareResponseData(filePath, mimeType, parsed.extension);
+    } catch (err) {
+      console.error('Failed to read response headers for mock ' + filePath, err);
+      return res.status(500).json({ error: 'Failed to read response headers', message: err.message });
+    }
     this.logRequest(parsed.uri, method, filePath, false, metadata.status, req.body, req.query, req.headers,
       response.headers, response.body);
 
     setTimeout(() => {
       try {
+        let body;
         if (isBinaryType(parsed.extension)) {
-          return res.status(metadata.status).type(mimeType).send(fs.readFileSync(filePath));
+          body = fs.readFileSync(filePath);
+        } else if (parsed.extension === 'json') {
+          body = JSON.stringify(JSON.parse(fs.readFileSync(filePath, 'utf8')));
+        } else {
+          body = fs.readFileSync(filePath, 'utf8');
         }
-        if (parsed.extension === 'json') {
-          return res.status(metadata.status).type(mimeType).send(JSON.parse(fs.readFileSync(filePath, 'utf8')));
-        }
-        return res.status(metadata.status).type(mimeType).send(fs.readFileSync(filePath, 'utf8'));
+        return res.status(metadata.status).set(response.headers).send(body);
       } catch (err) {
         res.status(500).json({ error: 'Error reading mock file', message: err.message });
       }

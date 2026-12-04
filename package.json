@@ -1,6 +1,6 @@
 {
   "name": "mocklab",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "File-based mock API server with file-based routing",
   "main": "server/index.js",
   "bin": {

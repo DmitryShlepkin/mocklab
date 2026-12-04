@@ -68,10 +68,10 @@ class MocklabServer {
     return this.store.getSearchDirectories(global.mocklabOverlay);
   }
 
-  findMockFile(requestPath, queryParams, method, extension) {
+  findMockFile(requestPath, queryParams, method, extension, requestBody) {
     this.store.mockDir = this.mockDir;
     this.store.overlayBaseDir = this.overlayBaseDir;
-    return this.store.find(requestPath, queryParams, method, extension);
+    return this.store.find(requestPath, queryParams, method, extension, requestBody);
   }
 
   shouldSkipDisplay(requestPath) {
@@ -159,7 +159,7 @@ class MocklabServer {
   handleRequest(req, res, method) {
     const parsed = parseUrl(req);
     const mimeType = getMimeType(parsed.extension);
-    const filePath = this.findMockFile(parsed.pathWithoutExtension, req.query, method, parsed.extension);
+    const filePath = this.findMockFile(parsed.pathWithoutExtension, req.query, method, parsed.extension, req.body);
 
     if (!filePath) {
       const notFoundBody = { error: 'Mock file not found', path: parsed.requestPath, query: req.query, method };

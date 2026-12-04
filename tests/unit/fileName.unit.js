@@ -95,6 +95,25 @@ describe('fileName', () => {
     });
   });
 
+  test('Pass name `profile-method-post-match-1.json`', () => {
+    assert.deepEqual(fileName('profile-method-post-match-1.json'), {
+      name: 'profile',
+      method: 'POST',
+      ext: 'json',
+      match: 1
+    });
+  });
+
+  test('Pass name `profile.payload-1.json`', () => {
+    assert.deepEqual(fileName('profile.payload-1.json'), {
+      name: 'profile',
+      status: 200,
+      method: 'GET',
+      ext: 'json',
+      payloadContent: 1
+    });
+  });
+
    test('Pass name `user-profile-status-500-method-post-delay-1000.json`', () => {
     assert.deepEqual(fileName('user-profile-status-500-method-post-delay-1000.json'), {
       name: 'user-profile',

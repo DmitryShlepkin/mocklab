@@ -53,6 +53,11 @@ function fileName(name, options = {}) {
             recognized = true;
             consumed.add(i - 1);
             consumed.add(i);
+        } else if (key === 'match' && /^\d+$/.test(value)) {
+            result.match = parseInt(value, 10);
+            recognized = true;
+            consumed.add(i - 1);
+            consumed.add(i);
         }
     }
 
@@ -72,7 +77,7 @@ function fileName(name, options = {}) {
     if (Object.prototype.hasOwnProperty.call(result, 'sequence')) ordered.sequence = result.sequence;
     if (Object.prototype.hasOwnProperty.call(result, 'payload')) ordered.payload = result.payload;
     if (Object.prototype.hasOwnProperty.call(result, 'payloadContent')) ordered.payloadContent = result.payloadContent;
-    if (Object.prototype.hasOwnProperty.call(result, 'body')) ordered.body = result.body;
+    if (Object.prototype.hasOwnProperty.call(result, 'match')) ordered.match = result.match;
 
     return ordered;
 }

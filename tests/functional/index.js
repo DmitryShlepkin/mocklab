@@ -294,3 +294,58 @@ describe('Headers', () => {
       .expect('Test', '1');
   });
 });
+
+describe('Payload matching', () => {
+  test('Call POST /case25/test server should respond with mock test equal 1', async () => {
+    const response = await request(app)
+      .post('/case25/test')
+      .send({ test: "body" })
+      .expect(200)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 1 });
+  });
+
+  test('Call POST /case25/test server should respond with mock test equal 2', async () => {
+    const response = await request(app)
+      .post('/case25/test')
+      .send({ test: "test" })
+      .expect(200)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 2 });
+  });
+
+  test('Call POST /case25/test server should respond with mock test equal 2', async () => {
+    const response = await request(app)
+      .post('/case25/test')
+      .expect(200)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 2 });
+  });
+
+  test('Call POST /case26/test server should respond with mock test equal 2', async () => {
+    const response = await request(app)
+      .post('/case26/test')
+      .send({ test: "body" })
+      .expect(200)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 2 });
+  });
+
+  test('Call POST /case27/test server should respond with mock test equal 2', async () => {
+    const response = await request(app)
+      .post('/case27/test')
+      .send({ test: "body" })
+      .expect(200)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 2 });
+  });
+
+  test('Call POST /case28/test server should respond with mock test equal 1', async () => {
+    const response = await request(app)
+      .post('/case28/test')
+      .send({ test: "body" })
+      .expect(500)
+      .expect('Content-Type', /application\/json/);
+    assert.deepEqual(response.body, { test: 1 });
+  });
+});

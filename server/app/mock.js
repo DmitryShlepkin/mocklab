@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { isPayloadFile, matchesRequestPayload } = require('./payload');
 const { fileName } = require('./fileName');
 const { isHeadersFile } = require('./headers');
 
@@ -44,7 +45,7 @@ class MockStore {
 
   parseFiles(files, extension) {
     const expectedExtension = (extension || 'json').toLowerCase();
-    return files.filter(file => !file.startsWith('_') && !isHeadersFile(file)).map(file => ({
+    return files.filter(file => !file.startsWith('_') && !isHeadersFile(file) && !isPayloadFile(file)).map(file => ({
       file,
       metadata: fileName(file)
     })).filter(entry =>
@@ -57,33 +58,53 @@ class MockStore {
     return (metadata.method || 'GET') === method;
   }
 
-  find(requestPath, queryParams, method, extension) {
+  find(requestPath, queryParams, method, extension, requestBody) {
     for (const baseRoot of this.getSearchDirectories(global.mocklabOverlay)) {
-      const match = this.findInDirectory(baseRoot, requestPath, queryParams, method, extension);
+      const match = this.findInDirectory(baseRoot, requestPath, queryParams, method, extension, requestBody);
       if (match) return match;
     }
     return null;
   }
 
-  findInDirectory(baseRoot, requestPath, queryParams, method, extension) {
+  findInDirectory(baseRoot, requestPath, queryParams, method, extension, requestBody) {
     if (queryParams && Object.keys(queryParams).length) {
-      const queryMatch = this.findQueryParam(baseRoot, requestPath, queryParams, method, extension);
+      const queryMatch = this.findQueryParam(baseRoot, requestPath, queryParams, method, extension, requestBody);
       if (queryMatch) return queryMatch;
     }
 
-    const indexMatch = this.findIndex(baseRoot, requestPath, method, extension);
+    const indexMatch = this.findIndex(baseRoot, requestPath, method, extension, requestBody);
     if (indexMatch) return indexMatch;
 
-    const exactMatch = this.findExact(baseRoot, requestPath, method, extension);
+    const exactMatch = this.findExact(baseRoot, requestPath, method, extension, requestBody);
     if (exactMatch) return exactMatch;
 
     if (!extension || extension === 'json') {
-      return this.findWildcard(baseRoot, requestPath, method, extension);
+      return this.findWildcard(baseRoot, requestPath, method, extension, requestBody);
     }
     return null;
   }
 
-  findQueryParam(baseRoot, requestPath, queryParams, method, extension) {
+  selectCandidate(candidates, directory, stateKey, requestBody) {
+    const payloadMatches = candidates.filter(({ file, metadata }) =>
+      metadata.match !== undefined
+      && matchesRequestPayload(path.join(directory, file), requestBody)
+    );
+    if (payloadMatches.length) {
+      const matchId = payloadMatches[0].metadata.match;
+      const matchingPayloadId = payloadMatches.filter(({ metadata }) => metadata.match === matchId);
+      return this.resolveSequenced(
+        matchingPayloadId.map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null })),
+        stateKey + '|match=' + matchId
+      );
+    }
+
+    const regularMocks = candidates
+      .filter(({ metadata }) => metadata.match === undefined)
+      .map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null }));
+    return this.resolveSequenced(regularMocks, stateKey);
+  }
+
+  findQueryParam(baseRoot, requestPath, queryParams, method, extension, requestBody) {
     const queryDir = path.join(baseRoot, requestPath);
     if (!fs.existsSync(queryDir)) return null;
     const files = this.parseFiles(fs.readdirSync(queryDir), extension);
@@ -100,13 +121,16 @@ class MockStore {
 
     if (exactMatches.length) {
       const winnerName = exactMatches[0].metadata.name;
-      const candidates = exactMatches
-        .filter(({ metadata }) => metadata.name === winnerName)
-        .map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null }));
+      const candidates = exactMatches.filter(({ metadata }) => metadata.name === winnerName);
       const equals = winnerName.indexOf('=');
       const paramName = winnerName.slice(1, equals);
       const paramValue = winnerName.slice(equals + 1, -1);
-      const selected = this.resolveSequenced(candidates, queryDir + '|param=' + paramName + '=' + paramValue + '|' + method);
+      const selected = this.selectCandidate(
+        candidates,
+        queryDir,
+        queryDir + '|param=' + paramName + '=' + paramValue + '|' + method,
+        requestBody
+      );
       if (selected) return path.join(queryDir, selected);
     }
 
@@ -121,58 +145,67 @@ class MockStore {
     });
     if (paramMatches.length) {
       const paramName = paramMatches[0].metadata.name.slice(1, -1);
-      const candidates = paramMatches
-        .filter(({ metadata }) => metadata.name === '[' + paramName + ']')
-        .map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null }));
-      const selected = this.resolveSequenced(candidates, queryDir + '|param=' + paramName + '|' + method);
+      const candidates = paramMatches.filter(({ metadata }) => metadata.name === '[' + paramName + ']');
+      const selected = this.selectCandidate(
+        candidates,
+        queryDir,
+        queryDir + '|param=' + paramName + '|' + method,
+        requestBody
+      );
       if (selected) return path.join(queryDir, selected);
     }
     return null;
   }
 
-  findIndex(baseRoot, requestPath, method, extension) {
+  findIndex(baseRoot, requestPath, method, extension, requestBody) {
     const ext = extension || 'json';
-    const simple = path.join(baseRoot, requestPath, `index.${ext}`);
-    if (fs.existsSync(simple)) return simple;
-
     const dir = path.join(baseRoot, requestPath);
     if (!fs.existsSync(dir)) return null;
     const candidates = this.parseFiles(fs.readdirSync(dir), ext)
       .filter(({ metadata }) => metadata.name.toLowerCase() === 'index'
-        && this.methodMatches(metadata, method))
-      .map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null }));
-    const selected = this.resolveSequenced(candidates, dir + '|index|' + method);
+        && this.methodMatches(metadata, method));
+    const payloadCandidates = candidates.filter(({ metadata }) => metadata.match !== undefined);
+    const payloadSelected = this.selectCandidate(payloadCandidates, dir, dir + '|index|' + method, requestBody);
+    if (payloadSelected) return path.join(dir, payloadSelected);
+
+    const simple = path.join(dir, `index.${ext}`);
+    if (fs.existsSync(simple)) return simple;
+
+    const regularCandidates = candidates.filter(({ metadata }) => metadata.match === undefined);
+    const selected = this.resolveSequenced(
+      regularCandidates.map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null })),
+      dir + '|index|' + method
+    );
     return selected ? path.join(dir, selected) : null;
   }
 
-  findExact(baseRoot, requestPath, method, extension) {
+  findExact(baseRoot, requestPath, method, extension, requestBody) {
     const baseDir = path.join(baseRoot, path.dirname(requestPath));
     const baseName = path.basename(requestPath);
     const ext = extension || 'json';
     if (!fs.existsSync(baseDir)) return null;
 
     const candidates = fs.readdirSync(baseDir).reduce((acc, file) => {
-      if (file.startsWith('_') || isHeadersFile(file)) return acc;
+      if (file.startsWith('_') || isHeadersFile(file) || isPayloadFile(file)) return acc;
       const parsed = fileName(file);
       if (parsed.name !== baseName || parsed.ext !== ext) return acc;
       if ((parsed.method || 'GET') === method) {
-        acc.push({ file, sequence: parsed.sequence ?? null });
+        acc.push({ file, metadata: parsed, sequence: parsed.sequence ?? null });
       }
       return acc;
     }, []);
 
-    const selected = this.resolveSequenced(candidates, baseDir + '|' + baseName + '|' + method);
+    const selected = this.selectCandidate(candidates, baseDir, baseDir + '|' + baseName + '|' + method, requestBody);
     return selected ? path.join(baseDir, selected) : null;
   }
 
-  findWildcard(baseRoot, requestPath, method, extension) {
+  findWildcard(baseRoot, requestPath, method, extension, requestBody) {
     const baseDir = path.join(baseRoot, path.dirname(requestPath));
     const ext = extension || 'json';
     if (!fs.existsSync(baseDir)) return null;
     const candidates = this.parseFiles(fs.readdirSync(baseDir), ext)
-      .filter(({ metadata }) => metadata.name === '[*]' && this.methodMatches(metadata, method))
-      .map(({ file, metadata }) => ({ file, sequence: metadata.sequence ?? null }));
-    const selected = this.resolveSequenced(candidates, baseDir + '|wildcard|' + method);
+      .filter(({ metadata }) => metadata.name === '[*]' && this.methodMatches(metadata, method));
+    const selected = this.selectCandidate(candidates, baseDir, baseDir + '|wildcard|' + method, requestBody);
     return selected ? path.join(baseDir, selected) : null;
   }
 }

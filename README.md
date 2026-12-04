@@ -222,6 +222,22 @@ Add `status-{status-code}` to filename to define HTTP Status code:
 
 - Status: Must be valid HTTP status (100-599) - invalid values default to 200.
 
+#### Request payload matching
+
+For JSON requests, add a `match-{id}` parameter to a mock filename and store the
+expected request payload beside it in a `.payload-{id}.json` file:
+
+```text
+users/create-method-post.json
+users/create-method-post-match-1.json
+users/create.payload-1.json
+```
+
+When the request payload matches `create.payload-1.json`, Mocklab responds using
+`create-method-post-match-1.json`. The fixture must match the request JSON
+structure and values. If the fixture is missing or the request payload does not
+match, Mocklab continues with the regular mock lookup rules.
+
 #### Response headers
 
 Add a sibling `.headers.json` file to override the response headers of a mock.

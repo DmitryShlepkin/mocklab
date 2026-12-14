@@ -1,6 +1,14 @@
 export default {
   props: ['entries', 'openId', 'fmt', 'hasContent'],
-  emits: ['toggle-open', 'open-add-mock'],
+  emits: ['toggle-open', 'open-add-mock', 'open-upload-file'],
+  methods: {
+    isJsonOrXml(entry) {
+      const requestPath = entry.uri.split('?')[0];
+      const match = requestPath.match(/\.([a-z0-9]+)$/i);
+      const extension = match ? match[1].toLowerCase() : 'json';
+      return extension === 'json' || extension === 'xml';
+    }
+  },
   template: `
     <div class="log-list">
       <template v-if="entries.length > 0">
@@ -39,7 +47,11 @@ export default {
               <div class="d-val d-val-tall">{{ fmt(entry.responseBody) }}</div>
             </div>
             <div v-if="!entry.filePath && !entry.mockExists" class="d-row detail-foot">
-              <button class="btn-add-mock" @click.stop="$emit('open-add-mock', entry)">+ Add Mock</button>
+              <button v-if="isJsonOrXml(entry)" class="btn-add-mock"
+                @click.stop="$emit('open-add-mock', entry)">+ Add Mock</button>
+              <button v-else class="btn-add-mock" @click.stop="$emit('open-upload-file', entry)">
+                Upload File
+              </button>
             </div>
           </div>
         </div>

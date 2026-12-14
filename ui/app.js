@@ -2,7 +2,9 @@ import Header from './components/Header.js';
 import Sidebar from './components/Sidebar.js';
 import LogToolbar from './components/LogToolbar.js';
 import LogList from './components/LogList.js';
-import AddMockModal from './components/AddMockModal.js';
+import AddMock from './components/AddMock.js';
+import UploadFile from './components/UploadFile.js';
+import Slider from './components/Slider.js';
 
 const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
 
@@ -12,7 +14,9 @@ createApp({
     SidebarComponent: Sidebar,
     LogToolbar: LogToolbar,
     LogList: LogList,
-    AddMockModal: AddMockModal
+    AddMock: AddMock,
+    UploadFile: UploadFile,
+    Slider: Slider
   },
   setup() {
     const history = ref([]);
@@ -26,8 +30,20 @@ createApp({
     const toast = ref('');
     const showAddMock = ref(false);
     const addMockEntry = ref(null);
-    const addMockJson = ref('');
+    const addMockContent = ref('');
     const addMockError = ref('');
+    const addMockStatus = ref(200);
+    const addMockDelay = ref(0);
+    const addMockLocations = ref([]);
+    const addMockLocation = ref('');
+    const loadingMockLocations = ref(false);
+    const showUploadFile = ref(false);
+    const uploadEntry = ref(null);
+    const uploadTarget = ref('');
+    const uploadSelectedFile = ref(null);
+    const uploadError = ref('');
+    const uploadingFile = ref(false);
+    let locationRequest = 0;
     let toastTimer = null;
     let eventStream = null;
 
@@ -128,69 +144,181 @@ createApp({
     const successCount = computed(() => history.value.filter(entry => !entry.error).length);
     const uniquePaths = computed(() => new Set(history.value.map(entry => entry.uri.split('?')[0])).size);
 
-    const computeTargetPath = (uri, method) => {
-      if (!uri) return '';
-      method = (method || 'GET').toUpperCase();
-      const queryIndex = uri.indexOf('?');
-      const rawPath = queryIndex >= 0 ? uri.slice(0, queryIndex) : uri;
-      const queryString = queryIndex >= 0 ? uri.slice(queryIndex + 1) : '';
-      let requestPath = rawPath === '/' || rawPath === '' ? '/index' : rawPath;
-      if (!requestPath.startsWith('/')) requestPath = '/' + requestPath;
-      const extensionMatch = requestPath.match(/\.([a-z0-9]+)$/i);
-      const extension = extensionMatch ? extensionMatch[1] : 'json';
-      const pathWithoutExtension = requestPath.replace(/\.[a-z0-9]+$/i, '');
-      const methodSuffix = method !== 'GET' ? '-method-' + method.toLowerCase() : '';
-      const firstPair = queryString.split('&').filter(Boolean)[0];
-      if (firstPair) {
-        const equals = firstPair.indexOf('=');
-        const name = equals >= 0 ? firstPair.slice(0, equals) : firstPair;
-        const value = equals >= 0 ? firstPair.slice(equals + 1) : '';
-        const paramFile = value ? `[${name}=${value}]` : `[${name}]`;
-        return 'mocks' + pathWithoutExtension + '/' + paramFile + methodSuffix + '.' + extension;
-      }
-      return 'mocks' + pathWithoutExtension + methodSuffix + '.' + extension;
+    const getEndpointExtension = uri => {
+      const requestPath = (uri || '').split('?')[0];
+      const match = requestPath.match(/\.([a-z0-9]+)$/i);
+      return match ? match[1].toLowerCase() : 'json';
+    };
+
+    const mockFileVariantLocation = (location, status, delaySeconds) => {
+      if (!location) return '';
+      const extensionIndex = location.lastIndexOf('.');
+      if (extensionIndex < 0) return location;
+      const delaySuffix = Number(delaySeconds) > 0 ? '-delay-' + Number(delaySeconds) * 1000 : '';
+      const statusSuffix = Number(status) !== 200 ? '-status-' + status : '';
+      return location.slice(0, extensionIndex) + delaySuffix + statusSuffix + location.slice(extensionIndex);
     };
 
     const addMockUri = computed(() => addMockEntry.value ? addMockEntry.value.uri : '');
     const addMockMethod = computed(() => addMockEntry.value ? addMockEntry.value.method : 'GET');
-    const addMockTarget = computed(() => addMockEntry.value
-      ? computeTargetPath(addMockEntry.value.uri, addMockEntry.value.method)
+    const addMockPlaceholder = computed(() => getEndpointExtension(addMockUri.value) === 'xml'
+      ? '<?xml version="1.0" encoding="UTF-8"?>\n<root>\n  <message>Hello</message>\n</root>'
+      : '{\n  "message": "hello"\n}');
+    const addMockLocationOptions = computed(() => addMockLocations.value.map(location => ({
+      value: location,
+      label: mockFileVariantLocation(location, addMockStatus.value, addMockDelay.value)
+    })));
+    const addMockTarget = computed(() => addMockLocation.value
+      ? 'mocks' + mockFileVariantLocation(addMockLocation.value, addMockStatus.value, addMockDelay.value)
       : '');
+    const uploadUri = computed(() => uploadEntry.value ? uploadEntry.value.uri : '');
+    const uploadMethod = computed(() => uploadEntry.value ? uploadEntry.value.method : 'GET');
 
-    const openAddMock = entry => {
+    const loadMockLocations = async (entry, requestId) => {
+      const data = await sendEvent({
+        type: 'mock-locations',
+        uri: entry.uri,
+        method: entry.method
+      });
+      if (requestId !== locationRequest) return;
+      addMockLocations.value = data.locations;
+      addMockLocation.value = data.locations[0] || '';
+      if (!data.locations.length) addMockError.value = 'No valid mock locations for this endpoint';
+    };
+
+    const openAddMock = async entry => {
+      locationRequest += 1;
+      const requestId = locationRequest;
       addMockEntry.value = entry;
       addMockError.value = '';
+      addMockLocations.value = [];
+      addMockLocation.value = '';
+      addMockStatus.value = 200;
+      addMockDelay.value = 0;
       const seed = entry && entry.responseBody && typeof entry.responseBody === 'object' && entry.status < 400
         ? entry.responseBody
         : {};
-      addMockJson.value = JSON.stringify(seed, null, 2);
+      if (getEndpointExtension(entry.uri) === 'xml') {
+        addMockContent.value = entry.status < 400 && typeof entry.responseBody === 'string'
+          ? entry.responseBody
+          : '';
+      } else {
+        addMockContent.value = JSON.stringify(seed, null, 2);
+      }
+      loadingMockLocations.value = true;
       showAddMock.value = true;
+      showUploadFile.value = false;
+      try {
+        await loadMockLocations(entry, requestId);
+      } catch (error) {
+        if (requestId === locationRequest) addMockError.value = 'Failed to load file locations: ' + error.message;
+      } finally {
+        if (requestId === locationRequest) loadingMockLocations.value = false;
+      }
     };
 
     const closeAddMock = () => {
+      locationRequest += 1;
       showAddMock.value = false;
       addMockEntry.value = null;
       addMockError.value = '';
+      loadingMockLocations.value = false;
+    };
+
+    const updateAddMockDelay = value => {
+      const delay = Number(value);
+      addMockDelay.value = Number.isFinite(delay)
+        ? Math.round(Math.max(0, Math.min(60, delay)))
+        : 0;
     };
 
     const submitAddMock = async () => {
-      try {
-        JSON.parse(addMockJson.value);
-      } catch (error) {
-        addMockError.value = 'Invalid JSON: ' + error.message;
+      const status = Number(addMockStatus.value);
+      if (!Number.isInteger(status) || status < 100 || status > 599) {
+        addMockError.value = 'HTTP status must be an integer from 100 to 599';
         return;
+      }
+      let content = addMockContent.value;
+      if (getEndpointExtension(addMockUri.value) === 'json') {
+        try {
+          content = JSON.parse(addMockContent.value);
+        } catch (error) {
+          addMockError.value = 'Invalid JSON: ' + error.message;
+          return;
+        }
       }
       try {
         const data = await sendEvent({
           type: 'add-mock',
-          uri: addMockEntry.value.uri,
-          method: addMockEntry.value.method,
-          content: JSON.parse(addMockJson.value)
+          uri: addMockUri.value,
+          method: addMockMethod.value,
+          location: addMockLocation.value,
+          status,
+          delay: addMockDelay.value * 1000,
+          content
         });
         showToast('Mock saved → ' + data.path);
         closeAddMock();
       } catch (error) {
         addMockError.value = 'Request failed: ' + error.message;
+      }
+    };
+
+    const openUploadFile = async entry => {
+      locationRequest += 1;
+      const requestId = locationRequest;
+      uploadEntry.value = entry;
+      uploadTarget.value = '';
+      uploadSelectedFile.value = null;
+      uploadError.value = '';
+      uploadingFile.value = false;
+      showUploadFile.value = true;
+      showAddMock.value = false;
+      try {
+        const data = await sendEvent({
+          type: 'mock-locations',
+          uri: entry.uri,
+          method: entry.method
+        });
+        if (requestId === locationRequest && data.locations.length) {
+          uploadTarget.value = 'mocks' + data.locations[0];
+        }
+      } catch (error) {
+        if (requestId === locationRequest) uploadError.value = 'Failed to resolve upload path: ' + error.message;
+      }
+    };
+
+    const closeUploadFile = () => {
+      locationRequest += 1;
+      showUploadFile.value = false;
+      uploadEntry.value = null;
+      uploadSelectedFile.value = null;
+      uploadError.value = '';
+      uploadingFile.value = false;
+    };
+
+    const uploadFile = async () => {
+      if (!uploadSelectedFile.value || !uploadEntry.value) return;
+      uploadingFile.value = true;
+      uploadError.value = '';
+      try {
+        const response = await fetch('/__events/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Mock-Uri': encodeURIComponent(uploadEntry.value.uri),
+            'X-Mock-Method': uploadEntry.value.method
+          },
+          body: uploadSelectedFile.value
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'File upload failed');
+        showToast('File uploaded → ' + data.path);
+        closeUploadFile();
+      } catch (error) {
+        uploadError.value = 'Upload failed: ' + error.message;
+      } finally {
+        uploadingFile.value = false;
       }
     };
 
@@ -204,9 +332,14 @@ createApp({
 
     return {
       history, overlays, currentOverlay, methodFilter, search, connected, refreshing, openId, toast,
-      showAddMock, addMockJson, addMockError, addMockUri, addMockMethod, addMockTarget,
+      showAddMock, addMockContent, addMockError, addMockStatus, addMockDelay,
+      addMockLocations, addMockLocation,
+      addMockLocationOptions, loadingMockLocations, addMockUri, addMockMethod, addMockTarget,
+      addMockPlaceholder, showUploadFile, uploadUri, uploadMethod, uploadTarget, uploadSelectedFile,
+      uploadError, uploadingFile,
       serverUrl, filteredHistory, errorCount, successCount, uniquePaths, fmt, hasContent,
-      applyOverlay, clearHistory, refresh, openAddMock, closeAddMock, submitAddMock
+      applyOverlay, clearHistory, refresh, openAddMock, closeAddMock, submitAddMock,
+      updateAddMockDelay, openUploadFile, closeUploadFile, uploadFile
     };
   },
   template: `
@@ -221,12 +354,20 @@ createApp({
           @refresh="refresh" @clear-history="clearHistory"></log-toolbar>
         <log-list :entries="filteredHistory" :open-id="openId" :fmt="fmt" :has-content="hasContent"
           @toggle-open="openId = openId === $event ? null : $event"
-          @open-add-mock="openAddMock"></log-list>
+          @open-add-mock="openAddMock" @open-upload-file="openUploadFile"></log-list>
       </div>
     </main>
-    <add-mock-modal :visible="showAddMock" :uri="addMockUri" :method="addMockMethod"
-      :target="addMockTarget" :content="addMockJson" :error="addMockError"
-      @update-content="addMockJson = $event" @close="closeAddMock" @submit="submitAddMock"></add-mock-modal>
+    <add-mock :visible="showAddMock" :uri="addMockUri" :method="addMockMethod"
+      :target="addMockTarget" :content="addMockContent" :error="addMockError"
+      :status="addMockStatus" :delay="addMockDelay"
+      :locations="addMockLocationOptions" :selected-location="addMockLocation"
+      :loading="loadingMockLocations" :placeholder="addMockPlaceholder"
+      @update-content="addMockContent = $event" @update-status="addMockStatus = Number($event)"
+      @update-delay="updateAddMockDelay"
+      @update-location="addMockLocation = $event" @close="closeAddMock" @submit="submitAddMock"></add-mock>
+    <upload-file :visible="showUploadFile" :uri="uploadUri" :method="uploadMethod"
+      :target="uploadTarget" :file="uploadSelectedFile" :error="uploadError" :uploading="uploadingFile"
+      @select-file="uploadSelectedFile = $event" @close="closeUploadFile" @upload="uploadFile"></upload-file>
     <div v-if="toast" class="toast">{{ toast }}</div>
   `
 }).mount('#app');

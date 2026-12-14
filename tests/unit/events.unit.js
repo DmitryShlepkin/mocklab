@@ -98,6 +98,89 @@ describe('/__events', () => {
     });
   });
 
+  test('lists mock locations using exact, index, wildcard, and query-param rules', async t => {
+    const mockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocklab-events-'));
+    t.after(() => fs.rmSync(mockDir, { recursive: true, force: true }));
+    const events = createEvents(mockDir);
+
+    const basic = await request(events.app)
+      .post('/__events')
+      .send({ type: 'mock-locations', uri: '/test' });
+    assert.deepEqual(basic.body.locations, ['/test.json', '/test/index.json', '/[*].json']);
+
+    const post = await request(events.app)
+      .post('/__events')
+      .send({ type: 'mock-locations', uri: '/test', method: 'POST' });
+    assert.deepEqual(post.body.locations, [
+      '/test-method-post.json',
+      '/test/index-method-post.json',
+      '/[*]-method-post.json'
+    ]);
+
+    const query = await request(events.app)
+      .post('/__events')
+      .send({ type: 'mock-locations', uri: '/test?first=one&second=two', method: 'POST' });
+    assert.deepEqual(query.body.locations, [
+      '/test/[first=one]-method-post.json',
+      '/test/[first]-method-post.json',
+      '/test/[second=two]-method-post.json',
+      '/test/[second]-method-post.json',
+      '/test-method-post.json',
+      '/test/index-method-post.json',
+      '/[*]-method-post.json'
+    ]);
+
+    const xml = await request(events.app)
+      .post('/__events')
+      .send({ type: 'mock-locations', uri: '/feed.xml' });
+    assert.deepEqual(xml.body.locations, ['/feed.xml', '/feed/index.xml']);
+  });
+
+  test('writes XML content with method, delay, and status filename parameters', async t => {
+    const mockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocklab-events-'));
+    t.after(() => fs.rmSync(mockDir, { recursive: true, force: true }));
+    const events = createEvents(mockDir);
+    const xml = '<root><message>Hello</message></root>';
+
+    const response = await request(events.app)
+      .post('/__events')
+      .send({
+        type: 'add-mock',
+        uri: '/feed.xml',
+        method: 'POST',
+        location: '/feed-method-post.xml',
+        status: 201,
+        delay: 60000,
+        content: xml
+      });
+
+    assert.equal(response.status, 200);
+    assert.equal(
+      fs.readFileSync(path.join(mockDir, 'feed-method-post-delay-60000-status-201.xml'), 'utf8'),
+      xml
+    );
+  });
+
+  test('uploads file bytes to the mock path resolved from the missed request', async t => {
+    const mockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mocklab-events-'));
+    t.after(() => fs.rmSync(mockDir, { recursive: true, force: true }));
+    const events = createEvents(mockDir);
+    const bytes = Buffer.from([0, 1, 2, 255]);
+
+    const response = await request(events.app)
+      .post('/__events/upload')
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-Mock-Uri', encodeURIComponent('/assets/image.png?size=full'))
+      .set('X-Mock-Method', 'POST')
+      .send(bytes);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      fs.readFileSync(path.join(mockDir, 'assets/image/[size=full]-method-post.png')),
+      bytes
+    );
+  });
+
   test('returns a JSON error for malformed JSON', async () => {
     const events = createEvents(os.tmpdir());
     const response = await request(events.app)

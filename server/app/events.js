@@ -3,6 +3,7 @@ const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const path = require('path');
+const { pipeline } = require('stream');
 const { extractExtension, removeExtension } = require('./fileTypeHelpers');
 
 class Events {
@@ -40,6 +41,10 @@ class Events {
   }
 
   computeMockFilePath(uri, method) {
+    return (this.getMockFileLocations(uri, method)[0] || '').replace(/^[/\\]+/, '');
+  }
+
+  getMockFileLocations(uri, method) {
     method = (method || 'GET').toString().toUpperCase();
     const queryIndex = uri.indexOf('?');
     const rawPath = queryIndex >= 0 ? uri.slice(0, queryIndex) : uri;
@@ -48,20 +53,42 @@ class Events {
     if (!requestPath.startsWith('/')) requestPath = '/' + requestPath;
 
     const extension = extractExtension(requestPath) || 'json';
-    const pathWithoutExtension = removeExtension(requestPath);
+    const requestBase = removeExtension(requestPath).replace(/^[/\\]+|[/\\]+$/g, '');
     const methodSuffix = method !== 'GET' ? '-method-' + method.toLowerCase() : '';
-    const firstPair = queryString.split('&').filter(Boolean)[0];
-    if (firstPair) {
-      const equals = firstPair.indexOf('=');
-      const name = equals >= 0 ? firstPair.slice(0, equals) : firstPair;
-      const value = equals >= 0 ? firstPair.slice(equals + 1) : '';
-      if (name) {
-        const paramFile = value ? `[${name}=${value}]` : `[${name}]`;
-        return path.join(pathWithoutExtension, paramFile + methodSuffix + '.' + extension)
-          .replace(/^[/\\]+/, '');
-      }
+    const mockRoot = path.resolve(this.mocklab.mockDir);
+    const locations = [];
+    const addLocation = relativePath => {
+      const target = path.resolve(mockRoot, relativePath);
+      if (target === mockRoot || !target.startsWith(mockRoot + path.sep)) return;
+      const location = '/' + path.relative(mockRoot, target).split(path.sep).join('/');
+      if (!locations.includes(location)) locations.push(location);
+    };
+
+    for (const pair of queryString.split('&').filter(Boolean)) {
+      const equals = pair.indexOf('=');
+      const name = equals >= 0 ? pair.slice(0, equals) : pair;
+      const value = equals >= 0 ? pair.slice(equals + 1) : '';
+      if (!name) continue;
+      if (value) addLocation(path.join(requestBase, `[${name}=${value}]${methodSuffix}.${extension}`));
+      addLocation(path.join(requestBase, `[${name}]${methodSuffix}.${extension}`));
     }
-    return (pathWithoutExtension + methodSuffix + '.' + extension).replace(/^[/\\]+/, '');
+
+    addLocation(requestBase + methodSuffix + '.' + extension);
+    addLocation(path.join(requestBase, `index${methodSuffix}.${extension}`));
+    if (extension.toLowerCase() === 'json') {
+      const parent = path.dirname(requestBase);
+      addLocation(path.join(parent === '.' ? '' : parent, `[*]${methodSuffix}.${extension}`));
+    }
+
+    return locations;
+  }
+
+  resolveMockTarget(location) {
+    if (typeof location !== 'string' || !location.startsWith('/')) return null;
+    const mockRoot = path.resolve(this.mocklab.mockDir);
+    const target = path.resolve(mockRoot, location.slice(1));
+    if (target === mockRoot || !target.startsWith(mockRoot + path.sep)) return null;
+    return target;
   }
 
   mockFileExists(uri, method) {
@@ -159,6 +186,8 @@ class Events {
       });
     });
 
+    this.app.post('/__events/upload', (req, res) => this.uploadFile(req, res));
+
     this.app.post('/__events', (req, res) => {
       const message = req.body;
       if (!message || typeof message.type !== 'string') {
@@ -181,6 +210,16 @@ class Events {
         return res.json({ ok: true });
       }
 
+      if (message.type === 'mock-locations') {
+        if (!message.uri || typeof message.uri !== 'string') {
+          return res.status(400).json({ ok: false, error: 'Missing request URI' });
+        }
+        return res.json({
+          ok: true,
+          locations: this.getMockFileLocations(message.uri, message.method)
+        });
+      }
+
       if (message.type === 'add-mock') {
         return this.addMock(message, res);
       }
@@ -201,16 +240,35 @@ class Events {
     if (content === undefined) {
       return res.status(400).json({ ok: false, error: 'Missing mock content' });
     }
+    const locations = this.getMockFileLocations(uri, method);
+    const location = message.location || locations[0];
+    const status = message.status === undefined ? 200 : message.status;
+    const delay = message.delay === undefined ? 0 : message.delay;
+    if (!Number.isInteger(status) || status < 100 || status > 599) {
+      return res.status(400).json({ ok: false, error: 'HTTP status must be an integer from 100 to 599' });
+    }
+    if (!Number.isInteger(delay) || delay < 0 || delay > 60000) {
+      return res.status(400).json({ ok: false, error: 'Delay must be an integer from 0 to 60000 milliseconds' });
+    }
+    if (!locations.includes(location)) {
+      return res.status(400).json({ ok: false, error: 'Invalid mock file location' });
+    }
 
-    const mockRoot = path.resolve(this.mocklab.mockDir);
-    const target = path.resolve(mockRoot, this.computeMockFilePath(uri, method));
-    if (target !== mockRoot && !target.startsWith(mockRoot + path.sep)) {
+    const extension = path.extname(location);
+    const delaySuffix = delay > 0 ? `-delay-${delay}` : '';
+    const statusSuffix = status === 200 ? '' : `-status-${status}`;
+    const targetLocation = location.slice(0, -extension.length) + delaySuffix + statusSuffix + extension;
+    const target = this.resolveMockTarget(targetLocation);
+    if (!target) {
       return res.status(400).json({ ok: false, error: 'Resolved path is outside the mocks folder' });
     }
 
     try {
       fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, JSON.stringify(content, null, 2) + '\n');
+      const fileContent = extension.slice(1).toLowerCase() === 'json'
+        ? JSON.stringify(content, null, 2) + '\n'
+        : String(content);
+      fs.writeFileSync(target, fileContent);
     } catch (err) {
       return res.status(500).json({ ok: false, error: 'Failed to write file: ' + err.message });
     }
@@ -219,6 +277,44 @@ class Events {
     console.log('Mock created: ' + displayPath);
     this.broadcast();
     return res.json({ ok: true, path: displayPath });
+  }
+
+  uploadFile(req, res) {
+    let uri;
+    try {
+      uri = decodeURIComponent(req.get('x-mock-uri') || '');
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: 'Invalid request URI encoding' });
+    }
+    const method = req.get('x-mock-method') || 'GET';
+    if (!uri) {
+      return res.status(400).json({ ok: false, error: 'Missing request URI' });
+    }
+    const [location] = this.getMockFileLocations(uri, method);
+    const target = location && this.resolveMockTarget(location);
+    if (!target) {
+      return res.status(400).json({ ok: false, error: 'Unable to resolve mock file location' });
+    }
+
+    try {
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: 'Failed to create mock directory: ' + err.message });
+    }
+
+    pipeline(req, fs.createWriteStream(target), error => {
+      if (error) {
+        if (!res.destroyed) {
+          res.status(500).json({ ok: false, error: 'Failed to upload file: ' + error.message });
+        }
+        return;
+      }
+
+      const displayPath = path.relative(process.cwd(), target);
+      console.log('Mock uploaded: ' + displayPath);
+      this.broadcast();
+      res.json({ ok: true, path: displayPath });
+    });
   }
 
   start() {

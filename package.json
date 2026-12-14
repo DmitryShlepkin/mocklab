@@ -9,6 +9,7 @@
     "mocklab-dev": "./bin/mocklab-dev.js"
   },
   "scripts": {
+    "mock": "node bin/mocklab.js",
     "start": "node bin/mocklab.js",
     "server": "node bin/mocklab-server.js",
     "dev": "node bin/mocklab-dev.js",

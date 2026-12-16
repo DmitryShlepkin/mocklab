@@ -41,7 +41,7 @@ mkdir mocks
 
 ## Configure (Optional)
 
-Create mock.conf
+Create `config.json` in the project root:
 ```json
 {
   "host": "localhost",
@@ -62,15 +62,24 @@ Configuration options:
 - `https` - Serve over HTTPS (default: HTTP). Provide `key` and `cert` file paths.
 - `skipDisplayFor` - List of request paths to exclude from the console log and Control Panel history (default: `[]`). Paths are matched exactly, without query string, e.g. `/favicon.ico`. The request is still handled normally — it's just not logged/displayed.
 
-If `mock.conf` doesn't exist, defaults to `localhost:3232` with no overlay.
+If `config.json` doesn't exist, defaults to `localhost:3232` with no overlay.
 
 #### Command Line Arguments
 
-`host`, `port`, `overlay`, `historyLimit` and `controlPanel` can also be passed as `--key=value` command line arguments. Values passed on the command line take priority over `mock.conf`:
+`host`, `port`, `overlay`, `historyLimit` and `controlPanel` can also be passed as `--key=value` command line arguments. Values passed on the command line take priority over the default `config.json`:
 
 ```
-npx mocklab --host=localhost --port=8080 --overlay=error-overlay --historyLimit=50 --controlPanel=false
+npx mocklab --host=localhost --port=8080 --overlay=error-overlay --historyLimit=100 --controlPanel=false
 ```
+
+Pass `--config` to load a different configuration file. Relative paths resolve from the current working directory. When an explicit config file and CLI option define the same setting, the config file takes priority and the overridden CLI option is logged:
+
+```
+npm run mock -- --config=/var/local/mock/config.json
+npm run mock -- --config=./deployment/config.json --port=8080
+```
+
+The Control Panel Settings dialog saves `historyLimit` and `skipDisplayFor` to the active configuration file and applies them immediately. `historyLimit` must be between `100` and `1000`; `skipDisplayFor` is one request path per line.
 
 When running through an npm script, add `--` before the arguments so npm forwards them to Mocklab:
 
@@ -144,7 +153,7 @@ Mocks are available at `http://localhost:3232` and the Control Panel at `http://
 
 #### Example 2: With CLI arguments
 
-Any of the supported CLI arguments can be appended to the `command`. This example runs on port `8080` with the `error-overlay` overlay active, a history limit of `50` and the Control Panel disabled:
+Any of the supported CLI arguments can be appended to the `command`. This example runs on port `8080` with the `error-overlay` overlay active, a history limit of `100` and the Control Panel disabled:
 
 ```yaml
 name: mocklab
@@ -157,12 +166,12 @@ services:
       - ./overlays:/app/overlays
     ports:
       - "8080:8080"
-    command: sh -c "npm install mocklab && npx mocklab --host=0.0.0.0 --port=8080 --overlay=error-overlay --historyLimit=50 --controlPanel=false"
+    command: sh -c "npm install mocklab && npx mocklab --host=0.0.0.0 --port=8080 --overlay=error-overlay --historyLimit=100 --controlPanel=false"
 ```
 
 If you keep the Control Panel enabled, also publish the next port (`"8081:8081"` in this example).
 
-You can also use a `mock.conf` instead of CLI arguments by mounting it into the container: `- ./mock.conf:/app/mock.conf`. CLI arguments take priority over `mock.conf` values.
+You can also mount a `config.json` into the container: `- ./config.json:/app/config.json`. CLI arguments take priority over the default config file.
 
 ## How to Use
 

@@ -7,11 +7,12 @@ const path = require('node:path');
 const request = require('supertest');
 const Events = require('../../server/app/events');
 
-const createEvents = mockDir => {
+const createEvents = (mockDir, configurationPath) => {
   global.mocklabOverlay = null;
   global.mocklabRequestHistory = [];
   return new Events({
-    config: { port: 3232, host: 'localhost' },
+    config: { port: 3232, host: 'localhost', historyLimit: 100, skipDisplayFor: [] },
+    configurationPath,
     overlayBaseDir: mockDir,
     mockDir,
     resetSequenceStateForOverlay() {}
@@ -63,6 +64,37 @@ describe('/__events', () => {
     assert.equal(response.status, 200);
     assert.deepEqual(response.body, { ok: true });
     assert.deepEqual(global.mocklabRequestHistory, []);
+  });
+
+  test('saves valid settings and applies history limit changes immediately', async t => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mocklab-events-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const mockDir = path.join(directory, 'mocks');
+    fs.mkdirSync(mockDir);
+    const configPath = path.join(directory, 'config.json');
+    const events = createEvents(mockDir, configPath);
+    global.mocklabRequestHistory = Array.from({ length: 101 }, (_, id) => ({ id }));
+
+    const response = await request(events.app)
+      .post('/__events')
+      .send({
+        type: 'save-config',
+        configuration: { historyLimit: 100, skipDisplayFor: ['/health'] }
+      });
+
+    assert.equal(response.status, 200);
+    assert.equal(global.mocklabRequestHistory.length, 100);
+    assert.equal(global.mocklabRequestHistory[0].id, 0);
+    assert.deepEqual(events.mocklab.config.skipDisplayFor, ['/health']);
+    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {
+      historyLimit: 100,
+      skipDisplayFor: ['/health']
+    });
+
+    const invalid = await request(events.app)
+      .post('/__events')
+      .send({ type: 'save-config', configuration: { historyLimit: 99, skipDisplayFor: [] } });
+    assert.equal(invalid.status, 400);
   });
 
   test('rejects unknown message types with a JSON error', async () => {

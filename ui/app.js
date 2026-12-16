@@ -4,6 +4,7 @@ import LogToolbar from './components/LogToolbar.js';
 import LogList from './components/LogList.js';
 import AddMock from './components/AddMock.js';
 import UploadFile from './components/UploadFile.js';
+import Settings from './components/Settings.js';
 import Slider from './components/Slider.js';
 
 const { createApp, ref, computed, onMounted, onUnmounted } = Vue;
@@ -16,6 +17,7 @@ createApp({
     LogList: LogList,
     AddMock: AddMock,
     UploadFile: UploadFile,
+    Settings: Settings,
     Slider: Slider
   },
   setup() {
@@ -38,6 +40,11 @@ createApp({
     const addMockLocation = ref('');
     const loadingMockLocations = ref(false);
     const showUploadFile = ref(false);
+    const showSettings = ref(false);
+    const settingsHistoryLimit = ref(100);
+    const settingsSkipDisplayFor = ref('');
+    const settingsError = ref('');
+    const savingSettings = ref(false);
     const uploadEntry = ref(null);
     const uploadTarget = ref('');
     const uploadSelectedFile = ref(null);
@@ -322,6 +329,48 @@ createApp({
       }
     };
 
+    const openSettings = async () => {
+      showSettings.value = true;
+      settingsError.value = '';
+      try {
+        const data = await sendEvent({ type: 'get-config' });
+        settingsHistoryLimit.value = data.configuration.historyLimit;
+        settingsSkipDisplayFor.value = data.configuration.skipDisplayFor.join('\n');
+      } catch (error) {
+        settingsError.value = 'Failed to load settings: ' + error.message;
+      }
+    };
+
+    const closeSettings = () => {
+      showSettings.value = false;
+      settingsError.value = '';
+    };
+
+    const saveSettings = async () => {
+      const historyLimit = Number(settingsHistoryLimit.value);
+      if (!Number.isInteger(historyLimit) || historyLimit < 100 || historyLimit > 1000) {
+        settingsError.value = 'History limit must be an integer from 100 to 1000';
+        return;
+      }
+      savingSettings.value = true;
+      settingsError.value = '';
+      try {
+        await sendEvent({
+          type: 'save-config',
+          configuration: {
+            historyLimit,
+            skipDisplayFor: settingsSkipDisplayFor.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+          }
+        });
+        showToast('Settings saved');
+        closeSettings();
+      } catch (error) {
+        settingsError.value = 'Failed to save settings: ' + error.message;
+      } finally {
+        savingSettings.value = false;
+      }
+    };
+
     onMounted(() => {
       connect();
     });
@@ -333,17 +382,20 @@ createApp({
     return {
       history, overlays, currentOverlay, methodFilter, search, connected, refreshing, openId, toast,
       showAddMock, addMockContent, addMockError, addMockStatus, addMockDelay,
+      showSettings, settingsHistoryLimit, settingsSkipDisplayFor, settingsError, savingSettings,
       addMockLocations, addMockLocation,
       addMockLocationOptions, loadingMockLocations, addMockUri, addMockMethod, addMockTarget,
       addMockPlaceholder, showUploadFile, uploadUri, uploadMethod, uploadTarget, uploadSelectedFile,
       uploadError, uploadingFile,
       serverUrl, filteredHistory, errorCount, successCount, uniquePaths, fmt, hasContent,
       applyOverlay, clearHistory, refresh, openAddMock, closeAddMock, submitAddMock,
-      updateAddMockDelay, openUploadFile, closeUploadFile, uploadFile
+      updateAddMockDelay, openUploadFile, closeUploadFile, uploadFile,
+      openSettings, closeSettings, saveSettings
     };
   },
   template: `
-    <header-component :connected="connected" :server-url="serverUrl"></header-component>
+    <header-component :connected="connected" :server-url="serverUrl"
+      @open-settings="openSettings"></header-component>
     <main>
       <sidebar-component :overlays="overlays" :current-overlay="currentOverlay"
         :total="history.length" :error-count="errorCount" :success-count="successCount"
@@ -368,6 +420,11 @@ createApp({
     <upload-file :visible="showUploadFile" :uri="uploadUri" :method="uploadMethod"
       :target="uploadTarget" :file="uploadSelectedFile" :error="uploadError" :uploading="uploadingFile"
       @select-file="uploadSelectedFile = $event" @close="closeUploadFile" @upload="uploadFile"></upload-file>
+    <settings :visible="showSettings" :history-limit="settingsHistoryLimit"
+      :skip-display-for="settingsSkipDisplayFor" :error="settingsError" :saving="savingSettings"
+      @update-history-limit="settingsHistoryLimit = $event"
+      @update-skip-display-for="settingsSkipDisplayFor = $event"
+      @close="closeSettings" @save="saveSettings"></settings>
     <div v-if="toast" class="toast">{{ toast }}</div>
   `
 }).mount('#app');

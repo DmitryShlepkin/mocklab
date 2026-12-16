@@ -5,7 +5,8 @@ const fs = require('fs');
 const http = require('http');
 const https = require('https');
 const path = require('path');
-const { loadConfig, parseCliArgs, getHttpsOptions } = require('./app/config');
+const { loadConfiguration, validateConfiguration, getHttpsOptions } = require('./app/configuration');
+const { parseCliArgs } = require('./app/cliargs');
 const { getResponseHeaders } = require('./app/headers');
 const MockStore = require('./app/mock');
 const { fileName } = require('./app/fileName');
@@ -24,8 +25,29 @@ const colors = {
 class MocklabServer {
   constructor(options = {}) {
     this.app = express();
-    this.cliConfig = options.cliConfig || parseCliArgs(process.argv.slice(2));
-    this.config = { ...loadConfig(process.cwd()), ...this.cliConfig };
+    const cwd = process.cwd();
+    const cliArgs = parseCliArgs(options.argv || process.argv.slice(2));
+    this.cliConfig = options.cliConfig || cliArgs.values;
+    const selectedConfiguration = options.configurationPath || cliArgs.configPath;
+    const loaded = loadConfiguration(cwd, selectedConfiguration, Boolean(selectedConfiguration));
+    this.configurationPath = loaded.path;
+    this.fileConfiguration = loaded.fileConfiguration;
+    this.cliOverrides = new Set();
+    if (selectedConfiguration) {
+      this.config = { ...loaded.configuration, ...loaded.fileConfiguration };
+      for (const [key, value] of Object.entries(this.cliConfig)) {
+        if (Object.prototype.hasOwnProperty.call(loaded.fileConfiguration, key)
+          && loaded.fileConfiguration[key] !== value) {
+          this.cliOverrides.add(key);
+          console.warn(`CLI option "${key}" was overridden by configuration file ${loaded.path}`);
+        } else if (!Object.prototype.hasOwnProperty.call(loaded.fileConfiguration, key)) {
+          this.config[key] = value;
+        }
+      }
+    } else {
+      this.config = { ...loaded.configuration, ...this.cliConfig };
+    }
+    this.config = validateConfiguration(this.config);
     this.httpsOptions = getHttpsOptions(this.config, process.cwd());
     this.protocol = this.httpsOptions ? 'https' : 'http';
     this.mockDir = options.mockDir || path.join(process.cwd(), 'mocks');
@@ -50,7 +72,7 @@ class MocklabServer {
       delete this.config.overlay;
       return;
     }
-    const source = this.cliConfig.overlay ? 'command line' : 'config';
+    const source = this.cliConfig.overlay && !this.cliOverrides.has('overlay') ? 'command line' : 'config';
     global.mocklabOverlay = overlay;
     this.resetSequenceStateForOverlay(overlay);
     console.log(`Overlay from ${source}: ${colors.cyan}${overlay}${colors.reset}`);

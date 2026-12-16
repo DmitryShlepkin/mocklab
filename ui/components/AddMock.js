@@ -1,20 +1,15 @@
 import Slider from './Slider.js';
+import Modal from './Modal.js';
 
 export default {
-  components: { Slider },
+  components: { Slider, Modal },
   props: [
     'visible', 'uri', 'method', 'target', 'content', 'error', 'status',
     'delay', 'locations', 'selectedLocation', 'loading', 'placeholder'
   ],
   emits: ['update-content', 'update-status', 'update-delay', 'update-location', 'close', 'submit'],
   template: `
-    <div v-if="visible" class="modal-backdrop" @click.self="$emit('close')">
-      <div class="modal">
-        <div class="modal-head">
-          <span class="modal-title">ADD MOCK</span>
-          <button class="modal-close" @click="$emit('close')" title="Close">✕</button>
-        </div>
-        <div class="modal-body">
+    <modal :visible="visible" title="ADD MOCK" @close="$emit('close')">
           <div class="modal-meta">
             <div class="modal-meta-row">
               <span class="badge" :class="'b-' + method">{{ method }}</span>
@@ -59,13 +54,11 @@ export default {
             </div>
           </div>
           <div v-if="error" class="modal-error">{{ error }}</div>
-        </div>
-        <div class="modal-actions">
+        <template #actions>
           <button class="modal-btn modal-btn-ghost" @click="$emit('close')">Cancel</button>
           <button class="modal-btn modal-btn-go" :disabled="loading || !locations.length"
             @click="$emit('submit')">Save Mock</button>
-        </div>
-      </div>
-    </div>
+        </template>
+    </modal>
   `
 };

@@ -5,6 +5,7 @@ const https = require('https');
 const path = require('path');
 const { pipeline } = require('stream');
 const { extractExtension, removeExtension } = require('./fileTypeHelpers');
+const { saveConfiguration, validateConfiguration } = require('./configuration');
 
 class Events {
   constructor(mocklabInstance) {
@@ -210,6 +211,20 @@ class Events {
         return res.json({ ok: true });
       }
 
+      if (message.type === 'get-config') {
+        return res.json({
+          ok: true,
+          configuration: {
+            historyLimit: this.mocklab.config.historyLimit,
+            skipDisplayFor: this.mocklab.config.skipDisplayFor
+          }
+        });
+      }
+
+      if (message.type === 'save-config') {
+        return this.saveConfig(message.configuration, res);
+      }
+
       if (message.type === 'mock-locations') {
         if (!message.uri || typeof message.uri !== 'string') {
           return res.status(400).json({ ok: false, error: 'Missing request URI' });
@@ -229,6 +244,42 @@ class Events {
 
     this.app.get('*', (req, res) => {
       res.sendFile(path.join(__dirname, '../../ui/index.html'));
+    });
+  }
+
+  saveConfig(configuration, res) {
+    if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration)
+      || Object.keys(configuration).some(key => !['historyLimit', 'skipDisplayFor'].includes(key))) {
+      return res.status(400).json({ ok: false, error: 'Configuration must contain only supported settings' });
+    }
+
+    let updatedConfiguration;
+    let fileConfiguration;
+    try {
+      updatedConfiguration = validateConfiguration({ ...this.mocklab.config, ...configuration });
+      fileConfiguration = { ...this.mocklab.fileConfiguration, ...configuration };
+      validateConfiguration(fileConfiguration);
+    } catch (error) {
+      return res.status(400).json({ ok: false, error: error.message });
+    }
+
+    try {
+      saveConfiguration(this.mocklab.configurationPath, fileConfiguration);
+    } catch (error) {
+      return res.status(500).json({ ok: false, error: 'Failed to save configuration: ' + error.message });
+    }
+
+    this.mocklab.config = updatedConfiguration;
+    this.mocklab.fileConfiguration = fileConfiguration;
+    if (global.mocklabRequestHistory.length > updatedConfiguration.historyLimit) {
+      global.mocklabRequestHistory = global.mocklabRequestHistory.slice(0, updatedConfiguration.historyLimit);
+    }
+    return res.json({
+      ok: true,
+      configuration: {
+        historyLimit: updatedConfiguration.historyLimit,
+        skipDisplayFor: updatedConfiguration.skipDisplayFor
+      }
     });
   }
 

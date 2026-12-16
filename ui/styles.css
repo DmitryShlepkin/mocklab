@@ -41,6 +41,12 @@
     transition: color .15s, border-color .15s;
   }
   .mocklab-link:hover { color: var(--accent); border-color: var(--accent); }
+  .settings-button {
+    width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--text-dim); border: 1px solid var(--border-hi);
+    border-radius: var(--r-sm); cursor: pointer; transition: color .15s, border-color .15s;
+  }
+  .settings-button:hover { color: var(--accent); border-color: var(--accent); }
 
   /* ── Layout ── */
   main { display: grid; grid-template-columns: 256px 1fr; overflow: hidden; }
@@ -375,4 +381,32 @@
   .file-name {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+  }
+  .tabs { display: flex; flex-direction: column; gap: 14px; }
+  .tab-list { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+  .tab-button {
+    padding: 8px 12px; background: transparent; color: var(--text-dim);
+    border: 0; border-bottom: 2px solid transparent; font-family: var(--mono);
+    font-size: 11px; cursor: pointer;
+  }
+  .tab-button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-panel { min-width: 0; }
+  .settings-form {
+    display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+    align-items: start; gap: 14px 12px;
+  }
+  .settings-form label {
+    padding-top: 9px; font-family: var(--mono); font-size: 10px;
+    letter-spacing: .04em; color: var(--text-dim);
+  }
+  .settings-form input, .settings-form textarea {
+    width: 100%; min-width: 0; padding: 8px 10px;
+    font-family: var(--mono); font-size: 11px; line-height: 1.5;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--r-sm); outline: none; resize: vertical;
+  }
+  .settings-form input:focus, .settings-form textarea:focus { border-color: var(--border-hi); }
+  @media (max-width: 480px) {
+    .settings-form { grid-template-columns: 1fr; gap: 6px; }
+    .settings-form label:not(:first-child) { margin-top: 8px; }
   }

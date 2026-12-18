@@ -1,4 +1,4 @@
-const supportedOptions = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel'];
+const supportedOptions = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel', 'delay'];
 
 function parseCliArgs(args) {
   const result = { configPath: null, values: {} };
@@ -18,7 +18,7 @@ function parseCliArgs(args) {
     }
     if (!supportedOptions.includes(key) || value === undefined) continue;
 
-    if (key === 'port' || key === 'historyLimit') {
+    if (key === 'port' || key === 'historyLimit' || key === 'delay') {
       const number = Number(value);
       if (Number.isInteger(number)) result.values[key] = number;
     } else if (key === 'controlPanel') {

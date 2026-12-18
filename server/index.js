@@ -104,6 +104,7 @@ class MocklabServer {
   parseFileMetadata(filePath) {
     const baseName = path.basename(filePath);
     const parsed = fileName(baseName);
+    const hasFilenameDelay = Object.prototype.hasOwnProperty.call(parsed, 'delay');
     let delay = Number.isFinite(parsed.delay) ? parsed.delay : 0;
     let status = Number.isFinite(parsed.status) ? parsed.status : 200;
     if (delay > 600000) {
@@ -114,7 +115,13 @@ class MocklabServer {
       console.warn('Invalid status code ' + status + '. Using 200 instead.');
       status = 200;
     }
-    return { delay, status };
+    return { delay, status, hasFilenameDelay };
+  }
+
+  getRequestDelay(metadata) {
+    return metadata && metadata.hasFilenameDelay
+      ? metadata.delay
+      : this.config.delay * 1000;
   }
 
   prepareResponseData(filePath, mimeType, extension) {
@@ -172,7 +179,7 @@ class MocklabServer {
       responseBody: responseBody !== undefined && responseBody !== null ? responseBody : null
     });
 
-    const limit = this.config.historyLimit || 100;
+    const limit = this.config.historyLimit || 200;
     if (global.mocklabRequestHistory.length > limit) {
       global.mocklabRequestHistory = global.mocklabRequestHistory.slice(0, limit);
     }
@@ -187,16 +194,21 @@ class MocklabServer {
       const notFoundBody = { error: 'Mock file not found', path: parsed.requestPath, query: req.query, method };
       this.logRequest(parsed.uri, method, null, true, 404, req.body, req.query, req.headers,
         { 'content-type': 'application/json' }, notFoundBody);
-      return res.status(404).json(notFoundBody);
+      const delay = this.getRequestDelay();
+      return setTimeout(() => res.status(404).json(notFoundBody), delay);
     }
 
     const metadata = this.parseFileMetadata(filePath);
+    const delay = this.getRequestDelay(metadata);
     let response;
     try {
       response = this.prepareResponseData(filePath, mimeType, parsed.extension);
     } catch (err) {
       console.error('Failed to read response headers for mock ' + filePath, err);
-      return res.status(500).json({ error: 'Failed to read response headers', message: err.message });
+      return setTimeout(
+        () => res.status(500).json({ error: 'Failed to read response headers', message: err.message }),
+        delay
+      );
     }
     this.logRequest(parsed.uri, method, filePath, false, metadata.status, req.body, req.query, req.headers,
       response.headers, response.body);
@@ -215,7 +227,7 @@ class MocklabServer {
       } catch (err) {
         res.status(500).json({ error: 'Error reading mock file', message: err.message });
       }
-    }, metadata.delay);
+    }, delay);
   }
 
   setupRoutes() {

@@ -3,7 +3,7 @@ name: Bump version
 on:
   pull_request:
     types: [closed]
-    branches: [main]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       bump_type:
@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout main
+      - name: Checkout dev
         uses: actions/checkout@v5
         with:
-          ref: main
+          ref: dev
           fetch-depth: 0
           # Token is needed so the subsequent `git push` is authenticated
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -73,4 +73,4 @@ jobs:
 
       - name: Push commit and tag
         run: |
-          git push origin main --follow-tags
+          git push origin dev --follow-tags

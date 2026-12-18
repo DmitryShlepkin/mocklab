@@ -18,13 +18,25 @@ describe('configuration', () => {
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const configPath = path.join(directory, 'nested', 'config.json');
 
-    saveConfiguration(configPath, { historyLimit: 250, delay: 5, skipDisplayFor: ['/health'] });
+    saveConfiguration(configPath, {
+      historyLimit: 250,
+      delay: 5,
+      skipDisplayFor: ['/health'],
+      ui: {
+        methodFilters: ['ALL', 'GET', 'POST'],
+        statusCodeFilters: ['ALL', '2xx', 418, '5XX']
+      }
+    });
     const loaded = loadConfiguration(directory, './nested/config.json', true);
 
     assert.equal(loaded.path, configPath);
     assert.equal(loaded.configuration.historyLimit, 250);
     assert.equal(loaded.configuration.delay, 5);
     assert.deepEqual(loaded.configuration.skipDisplayFor, ['/health']);
+    assert.deepEqual(loaded.configuration.ui, {
+      methodFilters: ['ALL', 'GET', 'POST'],
+      statusCodeFilters: ['ALL', '2XX', 418, '5XX']
+    });
     assert.throws(() => saveConfiguration(configPath, { historyLimit: 99 }), /100 to 1000/);
   });
 
@@ -35,6 +47,12 @@ describe('configuration', () => {
     assert.throws(() => loadConfiguration(directory, './missing.json', true), /does not exist/);
     assert.throws(() => validateConfiguration({ skipDisplayFor: 'not-an-array' }), /array of strings/);
     assert.throws(() => validateConfiguration({ delay: 61 }), /0 to 60/);
+    assert.throws(() => validateConfiguration({
+      ui: { methodFilters: ['GET'], statusCodeFilters: ['ALL', 200] }
+    }), /containing "ALL"/);
+    assert.throws(() => validateConfiguration({
+      ui: { methodFilters: ['ALL'], statusCodeFilters: ['ALL', 99] }
+    }), /HTTP status codes/);
   });
 
   test('omits default values when saving configuration', t => {
@@ -48,7 +66,11 @@ describe('configuration', () => {
       historyLimit: 200,
       controlPanel: true,
       delay: 0,
-      skipDisplayFor: []
+      skipDisplayFor: [],
+      ui: {
+        methodFilters: ['ALL', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+        statusCodeFilters: ['ALL', '2XX', 400, 401, 404, '5XX']
+      }
     });
 
     assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {});

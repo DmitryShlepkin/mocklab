@@ -6,12 +6,19 @@ const os = require('node:os');
 const path = require('node:path');
 const request = require('supertest');
 const Events = require('../../server/app/events');
+const { defaultConfiguration } = require('../../server/app/configuration');
 
 const createEvents = (mockDir, configurationPath) => {
   global.mocklabOverlay = null;
   global.mocklabRequestHistory = [];
   return new Events({
-    config: { port: 3232, host: 'localhost', historyLimit: 200, skipDisplayFor: [] },
+    config: {
+      ...defaultConfiguration,
+      port: 3232,
+      host: 'localhost',
+      historyLimit: 200,
+      skipDisplayFor: []
+    },
     configurationPath,
     overlayBaseDir: mockDir,
     mockDir,
@@ -79,7 +86,15 @@ describe('/__events', () => {
       .post('/__events')
       .send({
         type: 'save-config',
-        configuration: { historyLimit: 100, delay: 5, skipDisplayFor: ['/health'] }
+        configuration: {
+          historyLimit: 100,
+          delay: 5,
+          skipDisplayFor: ['/health'],
+          ui: {
+            methodFilters: ['ALL', 'GET', 'POST'],
+            statusCodeFilters: ['ALL', '2XX', 418, '5XX']
+          }
+        }
       });
 
     assert.equal(response.status, 200);
@@ -87,17 +102,39 @@ describe('/__events', () => {
     assert.equal(global.mocklabRequestHistory[0].id, 0);
     assert.deepEqual(events.mocklab.config.skipDisplayFor, ['/health']);
     assert.equal(events.mocklab.config.delay, 5);
+    assert.deepEqual(events.mocklab.config.ui, {
+      methodFilters: ['ALL', 'GET', 'POST'],
+      statusCodeFilters: ['ALL', '2XX', 418, '5XX']
+    });
     assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {
       historyLimit: 100,
       delay: 5,
-      skipDisplayFor: ['/health']
+      skipDisplayFor: ['/health'],
+      ui: {
+        methodFilters: ['ALL', 'GET', 'POST'],
+        statusCodeFilters: ['ALL', '2XX', 418, '5XX']
+      }
+    });
+
+    const loaded = await request(events.app)
+      .post('/__events')
+      .send({ type: 'get-config' });
+    assert.equal(loaded.status, 200);
+    assert.deepEqual(loaded.body.configuration.ui, {
+      methodFilters: ['ALL', 'GET', 'POST'],
+      statusCodeFilters: ['ALL', '2XX', 418, '5XX']
     });
 
     const defaults = await request(events.app)
       .post('/__events')
       .send({
         type: 'save-config',
-        configuration: { historyLimit: 200, delay: 0, skipDisplayFor: [] }
+        configuration: {
+          historyLimit: 200,
+          delay: 0,
+          skipDisplayFor: [],
+          ui: defaultConfiguration.ui
+        }
       });
     assert.equal(defaults.status, 200);
     assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {});

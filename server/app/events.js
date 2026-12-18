@@ -5,7 +5,11 @@ const https = require('https');
 const path = require('path');
 const { pipeline } = require('stream');
 const { extractExtension, removeExtension } = require('./fileTypeHelpers');
-const { saveConfiguration, validateConfiguration } = require('./configuration');
+const {
+  saveConfiguration,
+  validateConfiguration,
+  getPersistedConfiguration
+} = require('./configuration');
 
 class Events {
   constructor(mocklabInstance) {
@@ -216,6 +220,7 @@ class Events {
           ok: true,
           configuration: {
             historyLimit: this.mocklab.config.historyLimit,
+            delay: this.mocklab.config.delay,
             skipDisplayFor: this.mocklab.config.skipDisplayFor
           }
         });
@@ -249,7 +254,7 @@ class Events {
 
   saveConfig(configuration, res) {
     if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration)
-      || Object.keys(configuration).some(key => !['historyLimit', 'skipDisplayFor'].includes(key))) {
+      || Object.keys(configuration).some(key => !['historyLimit', 'delay', 'skipDisplayFor'].includes(key))) {
       return res.status(400).json({ ok: false, error: 'Configuration must contain only supported settings' });
     }
 
@@ -270,7 +275,7 @@ class Events {
     }
 
     this.mocklab.config = updatedConfiguration;
-    this.mocklab.fileConfiguration = fileConfiguration;
+    this.mocklab.fileConfiguration = getPersistedConfiguration(fileConfiguration);
     if (global.mocklabRequestHistory.length > updatedConfiguration.historyLimit) {
       global.mocklabRequestHistory = global.mocklabRequestHistory.slice(0, updatedConfiguration.historyLimit);
     }
@@ -278,6 +283,7 @@ class Events {
       ok: true,
       configuration: {
         historyLimit: updatedConfiguration.historyLimit,
+        delay: updatedConfiguration.delay,
         skipDisplayFor: updatedConfiguration.skipDisplayFor
       }
     });

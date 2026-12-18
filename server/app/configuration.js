@@ -4,8 +4,9 @@ const path = require('path');
 const defaultConfiguration = {
   host: 'localhost',
   port: 3232,
-  historyLimit: 100,
+  historyLimit: 200,
   controlPanel: true,
+  delay: 0,
   skipDisplayFor: []
 };
 
@@ -14,7 +15,7 @@ function validateConfiguration(configuration) {
     throw new Error('Configuration must be a JSON object');
   }
 
-  const allowed = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel', 'skipDisplayFor', 'https'];
+  const allowed = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel', 'delay', 'skipDisplayFor', 'https'];
   for (const key of Object.keys(configuration)) {
     if (!allowed.includes(key)) throw new Error(`Unknown configuration option: ${key}`);
   }
@@ -34,6 +35,9 @@ function validateConfiguration(configuration) {
   }
   if (typeof validated.controlPanel !== 'boolean') {
     throw new Error('Configuration "controlPanel" must be a boolean');
+  }
+  if (!Number.isInteger(validated.delay) || validated.delay < 0 || validated.delay > 60) {
+    throw new Error('Configuration "delay" must be an integer from 0 to 60');
   }
   if (!Array.isArray(validated.skipDisplayFor)
     || !validated.skipDisplayFor.every(value => typeof value === 'string')) {
@@ -78,10 +82,18 @@ function loadConfiguration(cwd, configurationPath, required = false) {
   };
 }
 
+function getPersistedConfiguration(configuration) {
+  return Object.fromEntries(Object.entries(configuration).filter(([key, value]) =>
+    !Object.prototype.hasOwnProperty.call(defaultConfiguration, key)
+    || JSON.stringify(value) !== JSON.stringify(defaultConfiguration[key])
+  ));
+}
+
 function saveConfiguration(filePath, configuration) {
   const validated = validateConfiguration(configuration);
+  const persistedConfiguration = getPersistedConfiguration(configuration);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(configuration, null, 2) + '\n');
+  fs.writeFileSync(filePath, JSON.stringify(persistedConfiguration, null, 2) + '\n');
   return validated;
 }
 
@@ -102,6 +114,7 @@ function getHttpsOptions(configuration, cwd) {
 module.exports = {
   defaultConfiguration,
   validateConfiguration,
+  getPersistedConfiguration,
   resolveConfigurationPath,
   loadConfiguration,
   saveConfiguration,

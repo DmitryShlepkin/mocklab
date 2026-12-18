@@ -11,7 +11,7 @@ const createEvents = (mockDir, configurationPath) => {
   global.mocklabOverlay = null;
   global.mocklabRequestHistory = [];
   return new Events({
-    config: { port: 3232, host: 'localhost', historyLimit: 100, skipDisplayFor: [] },
+    config: { port: 3232, host: 'localhost', historyLimit: 200, skipDisplayFor: [] },
     configurationPath,
     overlayBaseDir: mockDir,
     mockDir,
@@ -79,17 +79,29 @@ describe('/__events', () => {
       .post('/__events')
       .send({
         type: 'save-config',
-        configuration: { historyLimit: 100, skipDisplayFor: ['/health'] }
+        configuration: { historyLimit: 100, delay: 5, skipDisplayFor: ['/health'] }
       });
 
     assert.equal(response.status, 200);
     assert.equal(global.mocklabRequestHistory.length, 100);
     assert.equal(global.mocklabRequestHistory[0].id, 0);
     assert.deepEqual(events.mocklab.config.skipDisplayFor, ['/health']);
+    assert.equal(events.mocklab.config.delay, 5);
     assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {
       historyLimit: 100,
+      delay: 5,
       skipDisplayFor: ['/health']
     });
+
+    const defaults = await request(events.app)
+      .post('/__events')
+      .send({
+        type: 'save-config',
+        configuration: { historyLimit: 200, delay: 0, skipDisplayFor: [] }
+      });
+    assert.equal(defaults.status, 200);
+    assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), {});
+    assert.equal(events.mocklab.config.delay, 0);
 
     const invalid = await request(events.app)
       .post('/__events')

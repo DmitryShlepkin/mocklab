@@ -41,7 +41,8 @@ createApp({
     const loadingMockLocations = ref(false);
     const showUploadFile = ref(false);
     const showSettings = ref(false);
-    const settingsHistoryLimit = ref(100);
+    const settingsHistoryLimit = ref(200);
+    const settingsDelay = ref(0);
     const settingsSkipDisplayFor = ref('');
     const settingsError = ref('');
     const savingSettings = ref(false);
@@ -335,6 +336,7 @@ createApp({
       try {
         const data = await sendEvent({ type: 'get-config' });
         settingsHistoryLimit.value = data.configuration.historyLimit;
+        settingsDelay.value = data.configuration.delay;
         settingsSkipDisplayFor.value = data.configuration.skipDisplayFor.join('\n');
       } catch (error) {
         settingsError.value = 'Failed to load settings: ' + error.message;
@@ -344,6 +346,13 @@ createApp({
     const closeSettings = () => {
       showSettings.value = false;
       settingsError.value = '';
+    };
+
+    const updateSettingsDelay = value => {
+      const delay = Number(value);
+      settingsDelay.value = Number.isFinite(delay)
+        ? Math.round(Math.max(0, Math.min(60, delay)))
+        : 0;
     };
 
     const saveSettings = async () => {
@@ -359,6 +368,7 @@ createApp({
           type: 'save-config',
           configuration: {
             historyLimit,
+            delay: settingsDelay.value,
             skipDisplayFor: settingsSkipDisplayFor.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
           }
         });
@@ -382,7 +392,8 @@ createApp({
     return {
       history, overlays, currentOverlay, methodFilter, search, connected, refreshing, openId, toast,
       showAddMock, addMockContent, addMockError, addMockStatus, addMockDelay,
-      showSettings, settingsHistoryLimit, settingsSkipDisplayFor, settingsError, savingSettings,
+      showSettings, settingsHistoryLimit, settingsDelay, settingsSkipDisplayFor,
+      settingsError, savingSettings,
       addMockLocations, addMockLocation,
       addMockLocationOptions, loadingMockLocations, addMockUri, addMockMethod, addMockTarget,
       addMockPlaceholder, showUploadFile, uploadUri, uploadMethod, uploadTarget, uploadSelectedFile,
@@ -390,7 +401,7 @@ createApp({
       serverUrl, filteredHistory, errorCount, successCount, uniquePaths, fmt, hasContent,
       applyOverlay, clearHistory, refresh, openAddMock, closeAddMock, submitAddMock,
       updateAddMockDelay, openUploadFile, closeUploadFile, uploadFile,
-      openSettings, closeSettings, saveSettings
+      openSettings, closeSettings, updateSettingsDelay, saveSettings
     };
   },
   template: `
@@ -420,9 +431,10 @@ createApp({
     <upload-file :visible="showUploadFile" :uri="uploadUri" :method="uploadMethod"
       :target="uploadTarget" :file="uploadSelectedFile" :error="uploadError" :uploading="uploadingFile"
       @select-file="uploadSelectedFile = $event" @close="closeUploadFile" @upload="uploadFile"></upload-file>
-    <settings :visible="showSettings" :history-limit="settingsHistoryLimit"
+    <settings :visible="showSettings" :history-limit="settingsHistoryLimit" :delay="settingsDelay"
       :skip-display-for="settingsSkipDisplayFor" :error="settingsError" :saving="savingSettings"
       @update-history-limit="settingsHistoryLimit = $event"
+      @update-delay="updateSettingsDelay"
       @update-skip-display-for="settingsSkipDisplayFor = $event"
       @close="closeSettings" @save="saveSettings"></settings>
     <div v-if="toast" class="toast">{{ toast }}</div>

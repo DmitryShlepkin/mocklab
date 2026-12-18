@@ -47,8 +47,9 @@ Create `config.json` in the project root:
   "host": "localhost",
   "port": 3232,
   "overlay": "test",
-  "historyLimit": 100,
+  "historyLimit": 200,
   "controlPanel": true,
+  "delay": 0,
   "skipDisplayFor": ["/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"]
 }
 ```
@@ -57,8 +58,9 @@ Configuration options:
 - `host` - Server host (default: localhost)
 - `port` - Server port (default: 3232)
 - `overlay` - Active overlay name (default: none)
-- `historyLimit` - Number of requests to keep in history (default: `100`)
+- `historyLimit` - Number of requests to keep in history (default: `200`)
 - `controlPanel` - Enable the web Control Panel (default: `true`). Set to `false` to turn it off.
+- `delay` - Global response delay in seconds, from `0` to `60` (default: `0`). A delay in the mock filename takes priority.
 - `https` - Serve over HTTPS (default: HTTP). Provide `key` and `cert` file paths.
 - `skipDisplayFor` - List of request paths to exclude from the console log and Control Panel history (default: `[]`). Paths are matched exactly, without query string, e.g. `/favicon.ico`. The request is still handled normally — it's just not logged/displayed.
 
@@ -66,7 +68,7 @@ If `config.json` doesn't exist, defaults to `localhost:3232` with no overlay.
 
 #### Command Line Arguments
 
-`host`, `port`, `overlay`, `historyLimit` and `controlPanel` can also be passed as `--key=value` command line arguments. Values passed on the command line take priority over the default `config.json`:
+`host`, `port`, `overlay`, `historyLimit`, `controlPanel` and `delay` can also be passed as `--key=value` command line arguments. Values passed on the command line take priority over the default `config.json`:
 
 ```
 npx mocklab --host=localhost --port=8080 --overlay=error-overlay --historyLimit=100 --controlPanel=false
@@ -79,7 +81,7 @@ npm run mock -- --config=/var/local/mock/config.json
 npm run mock -- --config=./deployment/config.json --port=8080
 ```
 
-The Control Panel Settings dialog saves `historyLimit` and `skipDisplayFor` to the active configuration file and applies them immediately. `historyLimit` must be between `100` and `1000`; `skipDisplayFor` is one request path per line.
+The Control Panel Settings dialog saves `historyLimit`, `delay` and `skipDisplayFor` to the active configuration file and applies them immediately. `historyLimit` must be between `100` and `1000`; `delay` must be between `0` and `60`; `skipDisplayFor` is one request path per line.
 
 When running through an npm script, add `--` before the arguments so npm forwards them to Mocklab:
 

@@ -221,7 +221,8 @@ class Events {
           configuration: {
             historyLimit: this.mocklab.config.historyLimit,
             delay: this.mocklab.config.delay,
-            skipDisplayFor: this.mocklab.config.skipDisplayFor
+            skipDisplayFor: this.mocklab.config.skipDisplayFor,
+            ui: this.mocklab.config.ui
           }
         });
       }
@@ -254,7 +255,7 @@ class Events {
 
   saveConfig(configuration, res) {
     if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration)
-      || Object.keys(configuration).some(key => !['historyLimit', 'delay', 'skipDisplayFor'].includes(key))) {
+      || Object.keys(configuration).some(key => !['historyLimit', 'delay', 'skipDisplayFor', 'ui'].includes(key))) {
       return res.status(400).json({ ok: false, error: 'Configuration must contain only supported settings' });
     }
 
@@ -284,7 +285,8 @@ class Events {
       configuration: {
         historyLimit: updatedConfiguration.historyLimit,
         delay: updatedConfiguration.delay,
-        skipDisplayFor: updatedConfiguration.skipDisplayFor
+        skipDisplayFor: updatedConfiguration.skipDisplayFor,
+        ui: updatedConfiguration.ui
       }
     });
   }

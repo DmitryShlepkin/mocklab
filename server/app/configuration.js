@@ -7,7 +7,11 @@ const defaultConfiguration = {
   historyLimit: 200,
   controlPanel: true,
   delay: 0,
-  skipDisplayFor: []
+  skipDisplayFor: [],
+  ui: {
+    methodFilters: ['ALL', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
+    statusCodeFilters: ['ALL', '2XX', 400, 401, 404, '5XX']
+  }
 };
 
 function validateConfiguration(configuration) {
@@ -15,7 +19,7 @@ function validateConfiguration(configuration) {
     throw new Error('Configuration must be a JSON object');
   }
 
-  const allowed = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel', 'delay', 'skipDisplayFor', 'https'];
+  const allowed = ['host', 'port', 'overlay', 'historyLimit', 'controlPanel', 'delay', 'skipDisplayFor', 'ui', 'https'];
   for (const key of Object.keys(configuration)) {
     if (!allowed.includes(key)) throw new Error(`Unknown configuration option: ${key}`);
   }
@@ -44,6 +48,32 @@ function validateConfiguration(configuration) {
     throw new Error('Configuration "skipDisplayFor" must be an array of strings');
   }
   validated.skipDisplayFor = [...validated.skipDisplayFor];
+  if (!validated.ui || typeof validated.ui !== 'object' || Array.isArray(validated.ui)) {
+    throw new Error('Configuration "ui" must be an object');
+  }
+  const allowedUi = ['methodFilters', 'statusCodeFilters'];
+  for (const key of Object.keys(validated.ui)) {
+    if (!allowedUi.includes(key)) throw new Error(`Unknown UI configuration option: ${key}`);
+  }
+  const ui = { ...defaultConfiguration.ui, ...validated.ui };
+  if (!Array.isArray(ui.methodFilters)
+    || !ui.methodFilters.every(value => typeof value === 'string' && value.trim())
+    || !ui.methodFilters.includes('ALL')) {
+    throw new Error('Configuration "ui.methodFilters" must be an array of non-empty strings containing "ALL"');
+  }
+  if (!Array.isArray(ui.statusCodeFilters)
+    || !ui.statusCodeFilters.every(value =>
+      value === 'ALL'
+      || (typeof value === 'string' && /^[1-5]XX$/i.test(value))
+      || (Number.isInteger(value) && value >= 100 && value <= 599))
+    ) {
+    throw new Error('Configuration "ui.statusCodeFilters" must contain HTTP status codes or NXX ranges');
+  }
+  validated.ui = {
+    methodFilters: [...ui.methodFilters],
+    statusCodeFilters: ui.statusCodeFilters.map(value =>
+      typeof value === 'string' && value !== 'ALL' ? value.toUpperCase() : value)
+  };
   if (validated.https !== undefined
     && (!validated.https || typeof validated.https !== 'object' || Array.isArray(validated.https)
       || (validated.https.key !== undefined && typeof validated.https.key !== 'string')

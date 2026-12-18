@@ -136,33 +136,40 @@
     padding: 9px 14px; border-bottom: 1px solid var(--border);
     background: var(--surface); flex-shrink: 0; flex-wrap: wrap;
   }
-  .bar-title { font-family: var(--mono); font-size: 9px; letter-spacing: .15em; color: var(--text-dimmer); }
   .fbtns { display: flex; gap: 3px; }
+  .filter-group { gap: 0; }
   .fbtn {
-    font-family: var(--mono); font-size: 10px; padding: 3px 8px;
+    font-family: var(--mono); font-size: 10px; padding: 0 8px;
     border-radius: var(--r-sm); border: 1px solid var(--border-hi);
     background: transparent; color: var(--text-dim); cursor: pointer; transition: all .12s;
+    height: 28px; box-sizing: border-box; display: flex; align-items: center;
+  }
+  .filter-group .fbtn { border-radius: 0; border-right-width: 0; }
+  .filter-group .fbtn:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+  .filter-group .fbtn:last-child {
+    border-radius: 0 var(--r-sm) var(--r-sm) 0; border-right-width: 1px;
   }
   .fbtn:hover { color: var(--text); }
   .fbtn.on { background: var(--surface2); color: var(--text); border-color: #ffffff22; }
   .search {
-    font-family: var(--mono); font-size: 12px; padding: 5px 10px;
+    font-family: var(--mono); font-size: 12px; padding: 0 10px;
     background: var(--surface2); border: 1px solid var(--border-hi);
     border-radius: var(--r-sm); color: var(--text);
-    width: 180px; outline: none; transition: border-color .15s; margin-left: auto;
+    width: 180px; height: 28px; box-sizing: border-box;
+    outline: none; transition: border-color .15s;
   }
   .search::placeholder { color: var(--text-dimmer); }
   .search:focus { border-color: #ffffff20; }
-  .btn-refresh {
-    font-family: var(--mono); font-size: 10px; padding: 5px 11px;
+  .btn-action {
+    font-family: var(--mono); font-size: 10px; padding: 0 11px;
     border-radius: var(--r-sm); border: 1px solid var(--border-hi);
     background: transparent; color: var(--text-dim); cursor: pointer;
     display: flex; align-items: center; gap: 5px; transition: all .15s;
+    height: 28px; box-sizing: border-box;
   }
-  .btn-refresh:hover { color: var(--accent); border-color: var(--accent); }
-  .btn-refresh.spin svg { animation: rot .5s linear infinite; }
+  .btn-action:hover { color: var(--accent); border-color: var(--accent); }
+  .btn-clear { margin-left: auto; }
   .btn-clear:hover { color: var(--red); border-color: var(--red); }
-  @keyframes rot { to { transform: rotate(360deg); } }
 
   /* Entries */
   .log-list {

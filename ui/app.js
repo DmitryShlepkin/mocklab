@@ -1,7 +1,7 @@
 import Header from './components/Header.js';
 import Sidebar from './components/Sidebar.js';
-import LogToolbar from './components/LogToolbar.js';
-import LogList from './components/LogList.js';
+import Filters from './components/Filters.js';
+import List from './components/List.js';
 import AddMock from './components/AddMock.js';
 import UploadFile from './components/UploadFile.js';
 import Settings from './components/Settings.js';
@@ -13,8 +13,8 @@ createApp({
   components: {
     HeaderComponent: Header,
     SidebarComponent: Sidebar,
-    LogToolbar: LogToolbar,
-    LogList: LogList,
+    Filters: Filters,
+    List: List,
     AddMock: AddMock,
     UploadFile: UploadFile,
     Settings: Settings,
@@ -24,10 +24,10 @@ createApp({
     const history = ref([]);
     const overlays = ref([]);
     const currentOverlay = ref(null);
-    const methodFilter = ref('ALL');
+    const methodFilter = ref(['ALL']);
+    const statusFilter = ref(['ALL']);
     const search = ref('');
     const connected = ref(false);
-    const refreshing = ref(false);
     const openId = ref(null);
     const toast = ref('');
     const showAddMock = ref(false);
@@ -44,6 +44,10 @@ createApp({
     const settingsHistoryLimit = ref(200);
     const settingsDelay = ref(0);
     const settingsSkipDisplayFor = ref('');
+    const settingsMethodFilters = ref('ALL, GET, POST, PUT, DELETE, PATCH');
+    const settingsStatusCodeFilters = ref('ALL, 2XX, 400, 401, 404, 5XX');
+    const methodFilters = ref(['ALL', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
+    const statusCodeFilters = ref(['ALL', '2XX', 400, 401, 404, '5XX']);
     const settingsError = ref('');
     const savingSettings = ref(false);
     const uploadEntry = ref(null);
@@ -132,22 +136,50 @@ createApp({
       }
     };
 
-    const refresh = () => {
-      refreshing.value = true;
-      openId.value = null;
-      history.value = [...history.value];
-      setTimeout(() => { refreshing.value = false; }, 500);
+    const toggleFilter = (selected, value, additive) => {
+      if (!additive) return [value];
+      if (value === 'ALL') return ['ALL'];
+      const next = selected.includes('ALL') ? [] : [...selected];
+      const index = next.indexOf(value);
+      if (index >= 0) next.splice(index, 1);
+      else next.push(value);
+      return next.length ? next : ['ALL'];
+    };
+
+    const setMethodFilter = selection => {
+      methodFilter.value = toggleFilter(methodFilter.value, selection.value, selection.additive);
+    };
+
+    const setStatusFilter = selection => {
+      statusFilter.value = toggleFilter(statusFilter.value, selection.value, selection.additive);
+    };
+
+    const matchesStatusFilter = (status, filter) => {
+      if (filter === 'ALL') return true;
+      if (/^[1-5]XX$/.test(filter)) {
+        return Math.floor(Number(status) / 100) === Number(filter.charAt(0));
+      }
+      return Number(status) === Number(filter);
     };
 
     const filteredHistory = computed(() => {
       let entries = history.value;
-      if (methodFilter.value !== 'ALL') {
-        entries = entries.filter(entry => entry.method === methodFilter.value);
+      if (!methodFilter.value.includes('ALL')) {
+        entries = entries.filter(entry => methodFilter.value.includes(entry.method));
+      }
+      if (!statusFilter.value.includes('ALL')) {
+        entries = entries.filter(entry =>
+          statusFilter.value.some(filter => matchesStatusFilter(entry.status, filter)));
       }
       const query = search.value.trim().toLowerCase();
       if (query) entries = entries.filter(entry => entry.uri.toLowerCase().includes(query));
       return entries;
     });
+    const resetFilters = () => {
+      methodFilter.value = ['ALL'];
+      statusFilter.value = ['ALL'];
+      search.value = '';
+    };
     const errorCount = computed(() => history.value.filter(entry => entry.error).length);
     const successCount = computed(() => history.value.filter(entry => !entry.error).length);
     const uniquePaths = computed(() => new Set(history.value.map(entry => entry.uri.split('?')[0])).size);
@@ -330,14 +362,22 @@ createApp({
       }
     };
 
+    const loadSettings = async () => {
+      const data = await sendEvent({ type: 'get-config' });
+      settingsHistoryLimit.value = data.configuration.historyLimit;
+      settingsDelay.value = data.configuration.delay;
+      settingsSkipDisplayFor.value = data.configuration.skipDisplayFor.join('\n');
+      settingsMethodFilters.value = data.configuration.ui.methodFilters.join(', ');
+      settingsStatusCodeFilters.value = data.configuration.ui.statusCodeFilters.join(', ');
+      methodFilters.value = data.configuration.ui.methodFilters;
+      statusCodeFilters.value = data.configuration.ui.statusCodeFilters;
+    };
+
     const openSettings = async () => {
       showSettings.value = true;
       settingsError.value = '';
       try {
-        const data = await sendEvent({ type: 'get-config' });
-        settingsHistoryLimit.value = data.configuration.historyLimit;
-        settingsDelay.value = data.configuration.delay;
-        settingsSkipDisplayFor.value = data.configuration.skipDisplayFor.join('\n');
+        await loadSettings();
       } catch (error) {
         settingsError.value = 'Failed to load settings: ' + error.message;
       }
@@ -361,6 +401,16 @@ createApp({
         settingsError.value = 'History limit must be an integer from 100 to 1000';
         return;
       }
+      const parsedMethodFilters = settingsMethodFilters.value
+        .split(/[,\\r\\n]+/).map(value => value.trim().toUpperCase()).filter(Boolean);
+      const parsedStatusCodeFilters = settingsStatusCodeFilters.value
+        .split(/[,\\r\\n]+/).map(value => value.trim()).filter(Boolean)
+        .map(value => {
+          const normalized = value.toUpperCase();
+          return normalized === 'ALL' || /^[1-5]XX$/.test(normalized)
+            ? normalized
+            : Number(normalized);
+        });
       savingSettings.value = true;
       settingsError.value = '';
       try {
@@ -369,9 +419,15 @@ createApp({
           configuration: {
             historyLimit,
             delay: settingsDelay.value,
-            skipDisplayFor: settingsSkipDisplayFor.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean)
+            skipDisplayFor: settingsSkipDisplayFor.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+            ui: {
+              methodFilters: parsedMethodFilters,
+              statusCodeFilters: parsedStatusCodeFilters
+            }
           }
         });
+        methodFilters.value = parsedMethodFilters;
+        statusCodeFilters.value = parsedStatusCodeFilters;
         showToast('Settings saved');
         closeSettings();
       } catch (error) {
@@ -383,6 +439,9 @@ createApp({
 
     onMounted(() => {
       connect();
+      loadSettings().catch(error => {
+        showToast('Failed to load UI settings: ' + error.message);
+      });
     });
     onUnmounted(() => {
       if (eventStream) eventStream.close();
@@ -390,16 +449,18 @@ createApp({
     });
 
     return {
-      history, overlays, currentOverlay, methodFilter, search, connected, refreshing, openId, toast,
+      history, overlays, currentOverlay, methodFilter, statusFilter, search, connected, openId, toast,
       showAddMock, addMockContent, addMockError, addMockStatus, addMockDelay,
       showSettings, settingsHistoryLimit, settingsDelay, settingsSkipDisplayFor,
-      settingsError, savingSettings,
+      settingsMethodFilters, settingsStatusCodeFilters, settingsError, savingSettings,
+      methodFilters, statusCodeFilters,
       addMockLocations, addMockLocation,
       addMockLocationOptions, loadingMockLocations, addMockUri, addMockMethod, addMockTarget,
       addMockPlaceholder, showUploadFile, uploadUri, uploadMethod, uploadTarget, uploadSelectedFile,
       uploadError, uploadingFile,
       serverUrl, filteredHistory, errorCount, successCount, uniquePaths, fmt, hasContent,
-      applyOverlay, clearHistory, refresh, openAddMock, closeAddMock, submitAddMock,
+      applyOverlay, clearHistory, resetFilters, setMethodFilter, setStatusFilter,
+      openAddMock, closeAddMock, submitAddMock,
       updateAddMockDelay, openUploadFile, closeUploadFile, uploadFile,
       openSettings, closeSettings, updateSettingsDelay, saveSettings
     };
@@ -412,12 +473,14 @@ createApp({
         :total="history.length" :error-count="errorCount" :success-count="successCount"
         :unique-paths="uniquePaths" @apply-overlay="applyOverlay"></sidebar-component>
       <div class="log-pane">
-        <log-toolbar :method-filter="methodFilter" :search="search" :refreshing="refreshing"
-          @set-method="methodFilter = $event" @set-search="search = $event"
-          @refresh="refresh" @clear-history="clearHistory"></log-toolbar>
-        <log-list :entries="filteredHistory" :open-id="openId" :fmt="fmt" :has-content="hasContent"
+        <filters :method-filter="methodFilter" :status-filter="statusFilter" :search="search"
+          :method-filters="methodFilters" :status-code-filters="statusCodeFilters"
+          @set-method="setMethodFilter" @set-status="setStatusFilter"
+          @set-search="search = $event" @reset-filters="resetFilters"
+          @clear-history="clearHistory"></filters>
+        <list :entries="filteredHistory" :open-id="openId" :fmt="fmt" :has-content="hasContent"
           @toggle-open="openId = openId === $event ? null : $event"
-          @open-add-mock="openAddMock" @open-upload-file="openUploadFile"></log-list>
+          @open-add-mock="openAddMock" @open-upload-file="openUploadFile"></list>
       </div>
     </main>
     <add-mock :visible="showAddMock" :uri="addMockUri" :method="addMockMethod"
@@ -432,10 +495,13 @@ createApp({
       :target="uploadTarget" :file="uploadSelectedFile" :error="uploadError" :uploading="uploadingFile"
       @select-file="uploadSelectedFile = $event" @close="closeUploadFile" @upload="uploadFile"></upload-file>
     <settings :visible="showSettings" :history-limit="settingsHistoryLimit" :delay="settingsDelay"
-      :skip-display-for="settingsSkipDisplayFor" :error="settingsError" :saving="savingSettings"
+      :skip-display-for="settingsSkipDisplayFor" :method-filters="settingsMethodFilters"
+      :status-code-filters="settingsStatusCodeFilters" :error="settingsError" :saving="savingSettings"
       @update-history-limit="settingsHistoryLimit = $event"
       @update-delay="updateSettingsDelay"
       @update-skip-display-for="settingsSkipDisplayFor = $event"
+      @update-method-filters="settingsMethodFilters = $event"
+      @update-status-code-filters="settingsStatusCodeFilters = $event"
       @close="closeSettings" @save="saveSettings"></settings>
     <div v-if="toast" class="toast">{{ toast }}</div>
   `
